@@ -1,9 +1,9 @@
 # Configuration Guide
 
-VideoScope MCP reads its settings from `.env` in the project root (`c:\MyProject\ClipScope\.env`).  
+ClipScope MCP reads its settings from `.env` in the project root (`c:\MyProject\ClipScope\.env`).  
 If `.env` does not exist yet, copy `.env.example` to `.env`.
 
-> **Auto-reload on restart:** [config.py](file:///c:/MyProject/ClipScope/config.py) uses `load_dotenv(override=True)`, so any edits you make to `.env` take effect the next time you run `uv run python server.py`.
+> **Hot-reloading `.env`:** [config.py](file:///c:/MyProject/ClipScope/config.py) uses `load_dotenv(override=True)`, and you can run the server with `watchfiles` so saving `.env` automatically restarts `server.py` with the new values.
 
 ---
 
@@ -63,7 +63,11 @@ NGROK_HOST=abc123.ngrok-free.app
 In **Terminal 2** (inside `c:\MyProject\ClipScope`):
 
 ```powershell
+# Standard start:
 uv run python server.py
+
+# Hot-reload mode (auto-restarts whenever .env, server.py, config.py, tools/, or core/ change):
+uv run watchfiles "python server.py" .env server.py config.py tools core
 ```
 
 In your Gemini / MCP client, add this custom MCP server URL:

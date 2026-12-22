@@ -3,7 +3,7 @@ import config
 from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
-mcp = FastMCP("VideoScope")
+mcp = FastMCP("ClipScope")
 
 # Add each part's tools here as you finish it
 TOOLS = [

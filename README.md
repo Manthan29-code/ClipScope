@@ -2,7 +2,7 @@
   <img src="assets/logo.svg" alt="ClipScope Logo" width="150" />
 </p>
 
-# ClipScope (VideoScope MCP)
+# ClipScope
 
 **Turn Gemini into your personal video editor, voiceover studio, and motion-graphics engine—running 100% on your own PC.**
 
@@ -95,7 +95,11 @@ Copy the forwarding hostname (without `https://`) into `NGROK_HOST=` in `.env`.
 
 **Terminal 2:**
 ```powershell
+# Standard start:
 uv run python server.py
+
+# Or with hot-reload (auto-restarts whenever .env or Python files change):
+uv run watchfiles "python server.py" .env server.py config.py tools core
 ```
 
 ### 2. Connect to Gemini
