@@ -1,0 +1,63 @@
+import json
+import uuid
+from core import ffmpeg, jobs, paths
+from tools import edit, voice, subtitles
+
+FILE, TRANS = "timeline.json", 0.5
+KEYS = {"video", "start", "end", "text", "voice", "rate"}
+
+
+def _load() -> dict:
+    p = paths.safe(FILE, must_exist=False)
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"scenes": {}}
+
+
+def update_scene(scene_id: str, changes: dict) -> dict:
+    """Add or change one scene. Scenes play in order of scene_id (s01, s02, ...)."""
+    if not (scene_id.isalnum() and set(changes) <= KEYS):
+        raise ValueError(f"scene_id must be alphanumeric; allowed keys: {sorted(KEYS)}")
+    data = _load()
+    scene = data["scenes"].setdefault(scene_id, {})
+    scene.update(changes)
+    paths.safe(FILE, must_exist=False).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return {scene_id: scene}
+
+
+async def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -> dict:
+    """Voice every scene, then render video in the background. Returns a job_id."""
+    scenes = [s for _, s in sorted(_load()["scenes"].items())]
+    if not name.isalnum() or len(scenes) < 1:
+        raise ValueError("Give an alphanumeric name and add scenes first")
+    work = f"work/{name}_{uuid.uuid4().hex[:6]}"
+    voices = []
+    for i, s in enumerate(scenes):          # 1. audio first: it decides the lengths
+        opts = {k: s[k] for k in ("voice", "rate") if k in s}
+        voices.append(await voice.generate_tts(s["text"], f"{work}/v{i}.mp3", **opts))
+    return {"job_id": jobs.start(build, name, scenes, voices, work, bgm_path, burn)}
+
+
+def build(name, scenes, voices, work, bgm_path, burn) -> dict:
+    clips, schedule, start = [], [], 0.0
+    for i, (s, v) in enumerate(zip(scenes, voices)):
+        target = ffmpeg.on_frame(v["duration"] + TRANS + 0.2)   # pad > transition
+        c = edit.trim_and_speed_clip(s["video"], s["start"], s["end"], f"{work}/c{i}.mp4",
+                                     target_duration=target)
+        clips.append(c["path"])
+        schedule.append({"path": v["path"], "start": start})
+        start += c["duration"] - TRANS                          # same overlap as xfade
+    if len(clips) > 1:
+        video = edit.concat_with_transitions(clips, f"{work}/joined.mp4", duration=TRANS)["path"]
+    else:
+        video = clips[0]
+    total = ffmpeg.probe(paths.safe(video))["duration"]
+    audio = voice.mix_audio_timeline(total, schedule, f"{work}/master.wav", bgm_path)["path"]
+    srt = subtitles.generate_subtitles(schedule, f"{work}/subs.srt")["path"]
+    if burn:
+        video = subtitles.burn_subtitles(video, srt, f"{work}/subbed.mp4")["path"]
+    final = edit.mux_final_video(video, audio, f"out/{name}_{work[-6:]}.mp4")
+    return {**final, "subtitles": srt}
+
+
+def get_job_status(job_id: str) -> dict:
+    """Check a background render."""
+    return jobs.status(job_id)
