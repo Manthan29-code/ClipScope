@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -40,19 +41,37 @@ def apply_overlay(video_path: str, overlay_png: str, out_mp4: str,
 
 
 REMOTION = Path(__file__).resolve().parents[1] / "remotion"
-TEMPLATES = {"Intro", "Outro", "FeatureCard"}     # must match ids in Root.tsx
+TEMPLATES = {"Intro", "Outro", "FeatureCard", "BulletList", "StatCounter",
+             "SplitCompare", "CodeBlock", "CallToAction"}     # must match ids in Root.tsx
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _motion_props(template: str, props: dict, duration_sec: float) -> tuple[str, dict]:
+    """Use preset template if found; otherwise fall back to general MotionScene JSON."""
+    for key in ("bgColor", "accentColor"):
+        if key in props and not _HEX.match(str(props[key])):
+            raise ValueError(f"{key} must be a 6-digit hex color like #0f121c")
+    if template in TEMPLATES:
+        return template, {**props, "durationSec": duration_sec}
+    blocks = props.get("blocks")
+    if not blocks:
+        blocks = [{"type": "heading", "text": str(props.get("title", template))}]
+        if props.get("subtitle"):
+            blocks.append({"type": "subtitle", "text": str(props["subtitle"])})
+    return "MotionScene", {**props, "blocks": blocks, "durationSec": duration_sec}
 
 
 def render_motion_graphic(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
-    """Render a fixed Remotion template with JSON props."""
-    if template not in TEMPLATES or not 1 <= duration_sec <= 15:
-        raise ValueError(f"template must be one of {sorted(TEMPLATES)}, duration 1-15s")
+    """Render a Remotion preset template, or fall back to general MotionScene JSON."""
+    if not 1 <= duration_sec <= 15:
+        raise ValueError("duration_sec must be between 1 and 15")
+    comp_id, payload = _motion_props(template, props, duration_sec)
     out = paths.new_file(out_mp4)
     raw = out.with_name(out.stem + "_raw.mp4")
     pf = out.with_suffix(".props.json")
-    pf.write_text(json.dumps({**props, "durationSec": duration_sec}), encoding="utf-8")
+    pf.write_text(json.dumps(payload), encoding="utf-8")
     r = subprocess.run([shutil.which("npx") or "npx", "remotion", "render", "src/index.ts",
-                        template, str(raw), f"--props={pf}"], cwd=REMOTION,
+                        comp_id, str(raw), f"--props={pf}"], cwd=REMOTION,
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
     if r.returncode:
         raise RuntimeError(r.stderr[-800:])

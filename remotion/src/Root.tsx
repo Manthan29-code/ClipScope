@@ -2,6 +2,16 @@ import React from 'react';
 import {Composition} from 'remotion';
 import {Card, Props} from './Card';
 import {FloatingScreen, PhoneRotate, ShowcaseProps} from './Showcase';
+import {MotionScene, MotionSceneProps} from './MotionScene';
+import {BulletList, CallToAction, CodeBlock, SplitCompare, StatCounter} from './Presets';
+
+const PRESETS = [
+  ['BulletList', BulletList, {title: 'Key Features', items: ['Fast', 'Local', 'Secure'], durationSec: 4}],
+  ['StatCounter', StatCounter, {value: 100, suffix: '%', label: 'Local Processing', durationSec: 3}],
+  ['SplitCompare', SplitCompare, {title: 'Before vs After', leftTitle: 'Before', leftItems: ['Manual'], rightTitle: 'After', rightItems: ['Automated'], durationSec: 4}],
+  ['CodeBlock', CodeBlock, {title: 'Quick Start', code: 'uv run python server.py', language: 'powershell', durationSec: 4}],
+  ['CallToAction', CallToAction, {title: 'Try ClipScope', buttonText: 'Get Started', durationSec: 3}],
+] as const;
 
 export const Root: React.FC = () => (
   <>
@@ -21,5 +31,19 @@ export const Root: React.FC = () => (
         calculateMetadata={({props}) => ({durationInFrames: Math.round(props.durationSec * 30)})}
       />
     ))}
+    {PRESETS.map(([id, Component, defaults]) => (
+      <Composition
+        key={id} id={id} component={Component as React.FC<any>}
+        width={1920} height={1080} fps={30} durationInFrames={120}
+        defaultProps={defaults as any}
+        calculateMetadata={({props}: {props: {durationSec: number}}) => ({durationInFrames: Math.round(props.durationSec * 30)})}
+      />
+    ))}
+    <Composition
+      id="MotionScene" component={MotionScene}
+      width={1920} height={1080} fps={30} durationInFrames={120}
+      defaultProps={{blocks: [{type: 'heading', text: 'Motion Scene'}], durationSec: 4} as MotionSceneProps}
+      calculateMetadata={({props}) => ({durationInFrames: Math.round(props.durationSec * 30)})}
+    />
   </>
 );
