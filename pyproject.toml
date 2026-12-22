@@ -1,0 +1,18 @@
+[project]
+name = "videoscope"
+version = "0.1.0"
+description = "VideoScope MCP: local MCP server for inspecting and editing video"
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp>=4.2.11",
+    "pillow>=13.0.0",
+    "static-ffmpeg>=3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

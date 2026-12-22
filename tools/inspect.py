@@ -1,0 +1,70 @@
+import io
+import tempfile
+from pathlib import Path
+from PIL import Image as Pil, ImageDraw
+from fastmcp.utilities.types import Image
+import config
+from core import ffmpeg, paths
+
+MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg"}
+
+
+def list_media(directory: str = ".") -> list[dict]:
+    """List media files inside a workspace folder."""
+    base = paths.safe(directory)
+    return [{"path": paths.rel(p), "mb": round(p.stat().st_size / 1e6, 2)}
+            for p in sorted(base.rglob("*"))
+            if p.suffix.lower() in MEDIA and p.resolve().is_relative_to(config.ROOT)][:100]
+
+
+def get_media_info(file_path: str) -> dict:
+    """Duration, resolution, fps and whether there is audio."""
+    return ffmpeg.probe(paths.safe(file_path))
+
+
+def _grab(src: Path, t: float, out: Path, width: int) -> None:
+    ffmpeg.run(["-ss", t, "-i", src, "-frames:v", "1", "-vf", f"scale={width}:-2", out])
+
+
+def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float, out_dir: str) -> dict:
+    """Save numbered jpg frames from a time range."""
+    src, out = paths.safe(video_path), paths.safe(out_dir, must_exist=False)
+    if not (0 < fps <= 5 and 0 <= start_sec < end_sec and (end_sec - start_sec) * fps <= 200):
+        raise ValueError("Use fps <= 5 and at most 200 frames")
+    out.mkdir(parents=True, exist_ok=True)
+    ffmpeg.run(["-ss", start_sec, "-t", end_sec - start_sec, "-i", src,
+                "-vf", f"fps={fps}", out / "f_%03d.jpg"])
+    return {"folder": paths.rel(out), "frames": len(list(out.glob("f_*.jpg")))}
+
+
+def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None = None) -> Image:
+    """One 4x4 grid of timestamped frames, to read a timeline cheaply."""
+    src = paths.safe(video_path)
+    end = end_sec or ffmpeg.probe(src)["duration"]
+    step = (end - start_sec) / 16
+    sheet = Pil.new("RGB", (1600, 900), "black")
+    draw = ImageDraw.Draw(sheet)
+    with tempfile.TemporaryDirectory() as tmp:
+        for i in range(16):
+            t, f = start_sec + step * (i + 0.5), Path(tmp) / f"{i}.jpg"
+            _grab(src, t, f, 400)
+            if not f.exists():
+                continue
+            im = Pil.open(f)
+            im.thumbnail((400, 225))
+            x, y = (i % 4) * 400, (i // 4) * 225
+            sheet.paste(im, (x, y))
+            draw.rectangle([x, y, x + 62, y + 18], fill="black")
+            draw.text((x + 4, y + 3), f"{t:.1f}s", fill="yellow")
+    buf = io.BytesIO()
+    sheet.save(buf, "JPEG", quality=80)
+    return Image(data=buf.getvalue(), format="jpeg")
+
+
+def view_frame(image_path: str) -> Image:
+    """Show one image (resized to 1280px wide) to the model."""
+    im = Pil.open(paths.safe(image_path)).convert("RGB")
+    im.thumbnail((1280, 1280))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=80)
+    return Image(data=buf.getvalue(), format="jpeg")

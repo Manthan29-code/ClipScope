@@ -1,0 +1,21 @@
+from fastmcp import FastMCP
+import config
+from tools import inspect
+
+config.ROOT.mkdir(parents=True, exist_ok=True)
+mcp = FastMCP("VideoScope")
+
+# Add each part's tools here as you finish it
+TOOLS = [
+    inspect.list_media, inspect.get_media_info, inspect.extract_frames,
+    inspect.contact_sheet, inspect.view_frame,                                   # Part 1
+]
+for fn in TOOLS:
+    mcp.tool(fn)
+
+if __name__ == "__main__":
+    if len(config.SECRET) < 24:
+        raise SystemExit("Set MCP_SECRET (24+ random characters)")
+    mcp.run(transport="http", host="127.0.0.1", port=config.PORT,
+            path=f"/{config.SECRET}/mcp",
+            allowed_hosts=[config.NGROK_HOST] if config.NGROK_HOST else None)

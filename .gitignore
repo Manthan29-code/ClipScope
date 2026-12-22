@@ -1,0 +1,123 @@
+# ==========================================
+# Python & FastMCP Environment
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+
+# Testing & Linters
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==========================================
+# Environment Variables & Secrets (API Keys, ngrok)
+# ==========================================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+ngrok.yml
+
+# ==========================================
+# Node.js & Remotion Workspace
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.remotion/
+remotion-cache/
+out/
+
+# ==========================================
+# Manim & Playwright Temp Artifacts
+# ==========================================
+media/
+Tex/
+*.log
+playwright-report/
+test-results/
+
+# ==========================================
+# VideoScope Workspace & Rendered Media
+# ==========================================
+# Local workspace directories (keep folder structure via .gitkeep if needed)
+workspace/
+temp/
+tmp/
+frames/
+renders/
+exports/
+assets/raw/
+
+# Video & Image Sequences
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.flv
+*.gif
+
+# Audio & Voiceover Stems
+*.mp3
+*.wav
+*.aac
+*.flac
+*.ogg
+*.m4a
+
+# Generated Subtitle & Script Artifacts
+*.srt
+*.ass
+*.vtt
+
+# Extracted Frames & Temp Overlays (uncomment image rules if you don't track static brand logos)
+frame_*.jpg
+frame_*.png
+out_*.jpg
+out_*.png
+overlay_*.png
+seed_*.png
+
+# ==========================================
+# OS & IDE Files (Windows / VS Code)
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+.agents/
+Plan/
