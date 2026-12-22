@@ -1,6 +1,6 @@
 from fastmcp import FastMCP
 import config
-from tools import inspect
+from tools import inspect, edit
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("VideoScope")
@@ -9,6 +9,8 @@ mcp = FastMCP("VideoScope")
 TOOLS = [
     inspect.list_media, inspect.get_media_info, inspect.extract_frames,
     inspect.contact_sheet, inspect.view_frame,                                   # Part 1
+    edit.trim_and_speed_clip, edit.zoom_focus,
+    edit.concat_with_transitions, edit.mux_final_video,                          # Part 2
 ]
 for fn in TOOLS:
     mcp.tool(fn)
