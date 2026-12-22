@@ -5,6 +5,7 @@ description = "VideoScope MCP: local MCP server for inspecting and editing video
 requires-python = ">=3.11"
 dependencies = [
     "edge-tts>=7.4.2",
+    "faster-whisper>=1.2.1",
     "fastmcp>=4.2.11",
     "manim>=0.22.1",
     "numpy>=2.4.6",

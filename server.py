@@ -1,6 +1,6 @@
 from fastmcp import FastMCP
 import config
-from tools import inspect, edit, voice, subtitles, graphics, timeline, animation
+from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("VideoScope")
@@ -18,6 +18,7 @@ TOOLS = [
     graphics.render_motion_graphic,                                              # Part 6
     animation.render_manim_animation,                                            # Part 7
     animation.render_3d_showcase,                                                # Part 8
+    audio_analysis.transcribe_audio, audio_analysis.analyze_audio_pace,          # Part 9
 ]
 for fn in TOOLS:
     mcp.tool(fn)

@@ -1,10 +1,10 @@
 import json
 import uuid
 from core import ffmpeg, jobs, paths
-from tools import edit, voice, subtitles
+from tools import edit, voice, subtitles, graphics
 
 FILE, TRANS = "timeline.json", 0.5
-KEYS = {"video", "start", "end", "text", "voice", "rate"}
+KEYS = {"video", "start", "end", "text", "voice", "rate", "zoom", "overlay"}
 
 
 def _load() -> dict:
@@ -42,9 +42,20 @@ def build(name, scenes, voices, work, bgm_path, burn) -> dict:
         target = ffmpeg.on_frame(v["duration"] + TRANS + 0.2)   # pad > transition
         c = edit.trim_and_speed_clip(s["video"], s["start"], s["end"], f"{work}/c{i}.mp4",
                                      target_duration=target)
-        clips.append(c["path"])
+        clip_path, clip_dur = c["path"], c["duration"]
+        if z := s.get("zoom"):
+            z_start = max(0.0, z.get("start", 0.0))
+            z_end = min(z.get("end", clip_dur), clip_dur)
+            clip_path = edit.zoom_focus(clip_path, z_start, z_end, z["x"], z["y"], z["factor"],
+                                        f"{work}/z{i}.mp4")["path"]
+        if ov := s.get("overlay"):
+            png = graphics.create_overlay_png(ov["title"], f"{work}/ov{i}.png",
+                                            ov.get("subtitle", ""), ov.get("badge", ""))["path"]
+            clip_path = graphics.apply_overlay(clip_path, png, f"{work}/o{i}.mp4",
+                                               ov.get("start", 0), ov.get("end", clip_dur))["path"]
+        clips.append(clip_path)
         schedule.append({"path": v["path"], "start": start})
-        start += c["duration"] - TRANS                          # same overlap as xfade
+        start += clip_dur - TRANS                               # same overlap as xfade
     if len(clips) > 1:
         video = edit.concat_with_transitions(clips, f"{work}/joined.mp4", duration=TRANS)["path"]
     else:
