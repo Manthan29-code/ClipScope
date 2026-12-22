@@ -141,3 +141,62 @@ def render_3d_showcase(template: str, screenshot: str, duration_sec: float, out_
     if image.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
         raise ValueError("screenshot must be png or jpg")
     return {"job_id": jobs.start(build_3d, template, image, duration_sec, paths.new_file(out_mp4))}
+
+
+SCENES_3D = {"GlbShowcase", "LaptopShowcase", "ServerRack3D", "FloatingCards3D"}
+
+
+def _stage_asset(rel_path: str, allowed_exts: set[str], staged: list[Path]) -> str:
+    src = paths.safe(rel_path)
+    if src.suffix.lower() not in allowed_exts:
+        raise ValueError(f"Unsupported asset extension for {rel_path}; expected {sorted(allowed_exts)}")
+    public = REMOTION / "public"
+    public.mkdir(exist_ok=True)
+    dest = public / f"asset_{uuid.uuid4().hex[:8]}{src.suffix.lower()}"
+    shutil.copy(src, dest)
+    staged.append(dest)
+    return dest.name
+
+
+def build_3d_scene(template: str, props: dict, duration_sec: float, out: Path) -> dict:
+    staged: list[Path] = []
+    raw = out.with_name(out.stem + "_raw.mp4")
+    pf = out.with_suffix(".props.json")
+    try:
+        payload = {**props, "durationSec": duration_sec}
+        if model := props.get("model"):
+            payload["model"] = _stage_asset(model, {".glb", ".gltf"}, staged)
+        if shot := props.get("screenshot"):
+            payload["screenshot"] = _stage_asset(shot, {".png", ".jpg", ".jpeg", ".webp"}, staged)
+        if shots := props.get("screenshots"):
+            payload["screenshots"] = [_stage_asset(s, {".png", ".jpg", ".jpeg", ".webp"}, staged) for s in shots[:4]]
+        pf.write_text(json.dumps(payload), encoding="utf-8")
+        npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
+        r = subprocess.run(
+            [npx, "remotion", "render", "src/index.ts", template, str(raw),
+             f"--props={pf}", f"--gl={os.getenv('REMOTION_GL', 'angle')}"],
+            cwd=REMOTION, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", stdin=subprocess.DEVNULL, timeout=1800,
+        )
+        if r.returncode:
+            raise RuntimeError(r.stderr[-800:])
+        ffmpeg.run(["-i", raw, "-f", "lavfi", "-i", f"anullsrc=r={config.RATE}:cl=stereo",
+                    "-map", "0:v", "-map", "1:a", "-vf", ffmpeg.FIT, "-t", duration_sec, *ffmpeg.ENC, out])
+    finally:
+        for p in staged:
+            p.unlink(missing_ok=True)
+        raw.unlink(missing_ok=True)
+    return {"path": paths.rel(out), "duration": duration_sec}
+
+
+def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
+    """Render a 3D Remotion scene (GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D). Returns a job_id."""
+    if template not in SCENES_3D or not 2 <= duration_sec <= 15:
+        raise ValueError(f"template must be one of {sorted(SCENES_3D)}, duration 2-15s")
+    if model := props.get("model"):
+        paths.safe(model)
+    if shot := props.get("screenshot"):
+        paths.safe(shot)
+    for s in props.get("screenshots", [])[:4]:
+        paths.safe(s)
+    return {"job_id": jobs.start(build_3d_scene, template, props, duration_sec, paths.new_file(out_mp4))}
