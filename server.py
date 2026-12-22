@@ -17,6 +17,7 @@ TOOLS = [
     timeline.update_scene, timeline.render_timeline, timeline.get_job_status,    # Part 5
     graphics.render_motion_graphic,                                              # Part 6
     animation.render_manim_animation,                                            # Part 7
+    animation.render_3d_showcase,                                                # Part 8
 ]
 for fn in TOOLS:
     mcp.tool(fn)

@@ -11,9 +11,12 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@react-three/fiber": "^9.8.2",
     "@remotion/cli": "^4.0.551",
+    "@remotion/three": "^4.0.551",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remotion": "^4.0.551"
+    "remotion": "^4.0.551",
+    "three": "^0.188.0"
   }
 }
