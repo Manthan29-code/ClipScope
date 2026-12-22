@@ -35,6 +35,7 @@ def main() -> None:
         raise SystemExit("Set MCP_SECRET (24+ random characters)")
     mcp.run(transport="http", host="127.0.0.1", port=config.PORT,
             path=f"/{config.SECRET}/mcp", stateless_http=True,
+            uvicorn_config={"access_log": False},
             allowed_hosts=[config.NGROK_HOST] if config.NGROK_HOST else None)
 
 

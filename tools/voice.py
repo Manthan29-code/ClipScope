@@ -1,4 +1,6 @@
+import asyncio
 import json
+import os
 import subprocess
 import wave
 import numpy as np
@@ -18,16 +20,28 @@ async def generate_tts(text: str, out_mp3: str, voice: str = "en-IN-PrabhatNeura
                        rate: str = "+0%") -> dict:
     """Speech to mp3. Also saves word timings next to it (.words.json)."""
     out = paths.new_file(out_mp3)
-    words = []
-    com = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
-    with open(out, "wb") as f:
-        async for chunk in com.stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":      # times are in 100 ns units
-                start = chunk["offset"] / 1e7
-                words.append({"word": chunk["text"], "start": start,
-                              "end": start + chunk["duration"] / 1e7})
+    tmp = out.with_name(f".tmp_{out.name}")
+    for attempt in range(3):
+        words = []
+        try:
+            com = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+            with open(tmp, "wb") as f:
+                async for chunk in com.stream():
+                    if chunk["type"] == "audio":
+                        f.write(chunk["data"])
+                    elif chunk["type"] == "WordBoundary":      # times are in 100 ns units
+                        start = chunk["offset"] / 1e7
+                        words.append({"word": chunk["text"], "start": start,
+                                      "end": start + chunk["duration"] / 1e7})
+            if tmp.stat().st_size == 0:
+                raise RuntimeError("edge-tts returned empty audio")
+            os.replace(tmp, out)
+            break
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            if attempt == 2:
+                raise
+            await asyncio.sleep(1.5)
     out.with_suffix(".words.json").write_text(json.dumps(words), encoding="utf-8")
     return {"path": paths.rel(out), "duration": ffmpeg.probe(out)["duration"]}
 
