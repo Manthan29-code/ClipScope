@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="ClipScope Logo" width="150" />
+</p>
+
 # ClipScope (VideoScope MCP)
 
 **Turn Gemini into your personal video editor, voiceover studio, and motion-graphics engine—running 100% on your own PC.**

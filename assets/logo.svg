@@ -1,0 +1,59 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+  #scope-arc { transform-box: view-box; transform-origin: 256px 256px; animation: spin 12s linear infinite; }
+  #scope-glow { transform-box: view-box; transform-origin: 256px 256px; animation: glowPulse 3.5s ease-in-out infinite; }
+  #play { transform-box: view-box; transform-origin: 256px 245px; animation: playPulse 3s ease-in-out infinite; }
+  #spark-star { transform-box: view-box; transform-origin: 355px 157px; animation: twinkle 2.6s ease-in-out infinite; }
+  .wave-bar { transform-box: view-box; transform-origin: 256px 338px; animation: wave 1.2s ease-in-out infinite; }
+  .w1 { animation-delay: 0.0s; }
+  .w2 { animation-delay: 0.15s; }
+  .w3 { animation-delay: 0.3s; }
+  .w4 { animation-delay: 0.45s; }
+  .w5 { animation-delay: 0.6s; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes glowPulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.28; } }
+  @keyframes playPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @keyframes twinkle { 0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; } 50% { transform: scale(1.18) rotate(12deg); opacity: 0.85; } }
+  @keyframes wave { 0%, 100% { transform: scaleY(0.65); } 50% { transform: scaleY(1.25); } }
+</style>
+<g id="Generated icon">
+<g id="badge">
+<path id="Vector" d="M372 40H140C84.7715 40 40 84.7715 40 140V372C40 427.228 84.7715 472 140 472H372C427.228 472 472 427.228 472 372V140C472 84.7715 427.228 40 372 40Z" fill="#0B1226"/>
+</g>
+<g id="scope-aperture">
+<path id="scope-glow" opacity="0.12" d="M396 256C396 333.32 333.32 396 256 396C178.68 396 116 333.32 116 256C116 178.68 178.68 116 256 116C333.32 116 396 178.68 396 256Z" stroke-width="30" stroke="url(#paint0_linear_0_1)"/>
+<path id="Vector_3" d="M396 256C396 333.32 333.32 396 256 396C178.68 396 116 333.32 116 256C116 178.68 178.68 116 256 116C333.32 116 396 178.68 396 256Z" stroke-width="17" stroke="url(#paint1_linear_0_1)"/>
+<path id="scope-arc" opacity="0.65" d="M143 221C147.787 205.63 155.668 191.403 166.159 179.193C176.649 166.982 189.527 157.048 204 150" stroke-width="4" stroke-linecap="round" stroke="#8CEFF9"/>
+</g>
+<g id="play">
+<path id="Vector_5" d="M239 207C235.5 204.5 232 207 232 211V279C232 283 235.5 285.5 239 283L296 250C299.5 247.5 299.5 242.5 296 240L239 207Z" fill="url(#paint2_linear_0_1)"/>
+</g>
+<g id="audio-waveform">
+<path class="wave-bar w1" id="Vector_6" d="M224 334V342" stroke-width="7" stroke-linecap="round" stroke="#697BFF"/>
+<path class="wave-bar w2" id="Vector_7" d="M240 327V349" stroke-width="7" stroke-linecap="round" stroke="#648EFF"/>
+<path class="wave-bar w3" id="Vector_8" d="M256 320V356" stroke-width="7" stroke-linecap="round" stroke="#5AA9FF"/>
+<path class="wave-bar w4" id="Vector_9" d="M272 327V349" stroke-width="7" stroke-linecap="round" stroke="#51C6FA"/>
+<path class="wave-bar w5" id="Vector_10" d="M288 334V342" stroke-width="7" stroke-linecap="round" stroke="#45E8F5"/>
+</g>
+<g id="spark-node">
+<path id="Vector_11" d="M355 187C371.569 187 385 173.569 385 157C385 140.431 371.569 127 355 127C338.431 127 325 140.431 325 157C325 173.569 338.431 187 355 187Z" fill="#0B1226"/>
+<path id="spark-star" d="M355 131L362 150L381 157L362 164L355 183L348 164L329 157L348 150L355 131Z" fill="#79F4FF"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="124" y1="364" x2="388" y2="130" gradientUnits="userSpaceOnUse">
+<stop stop-color="#7057FF"/>
+<stop offset="0.48" stop-color="#536BFF"/>
+<stop offset="1" stop-color="#45E8F5"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_1" x1="124" y1="364" x2="388" y2="130" gradientUnits="userSpaceOnUse">
+<stop stop-color="#7057FF"/>
+<stop offset="0.48" stop-color="#536BFF"/>
+<stop offset="1" stop-color="#45E8F5"/>
+</linearGradient>
+<linearGradient id="paint2_linear_0_1" x1="222" y1="205" x2="306" y2="289" gradientUnits="userSpaceOnUse">
+<stop stop-color="white"/>
+<stop offset="1" stop-color="#B6F7FF"/>
+</linearGradient>
+</defs>
+</svg>
