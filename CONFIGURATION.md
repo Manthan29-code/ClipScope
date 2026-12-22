@@ -63,12 +63,9 @@ NGROK_HOST=abc123.ngrok-free.app
 In **Terminal 2** (inside `c:\MyProject\ClipScope`):
 
 ```powershell
-# Standard start:
 uv run python server.py
-
-# Hot-reload mode (auto-restarts whenever .env, server.py, config.py, tools/, or core/ change):
-uv run watchfiles "python server.py" .env server.py config.py tools core
 ```
+*(Automatically hot-reloads whenever `.env`, `server.py`, `config.py`, `tools/`, or `core/` change once `watchfiles` is installed.)*
 
 In your Gemini / MCP client, add this custom MCP server URL:
 

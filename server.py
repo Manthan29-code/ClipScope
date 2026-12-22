@@ -1,3 +1,4 @@
+import os
 from fastmcp import FastMCP
 import config
 from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis
@@ -23,9 +24,22 @@ TOOLS = [
 for fn in TOOLS:
     mcp.tool(fn)
 
-if __name__ == "__main__":
+def main() -> None:
     if len(config.SECRET) < 24:
         raise SystemExit("Set MCP_SECRET (24+ random characters)")
     mcp.run(transport="http", host="127.0.0.1", port=config.PORT,
             path=f"/{config.SECRET}/mcp",
             allowed_hosts=[config.NGROK_HOST] if config.NGROK_HOST else None)
+
+
+if __name__ == "__main__":
+    if os.getenv("CLIPSCOPE_WATCH") == "1":
+        main()
+    else:
+        try:
+            from watchfiles import run_process
+        except ImportError:
+            main()
+        else:
+            os.environ["CLIPSCOPE_WATCH"] = "1"
+            run_process(".env", "server.py", "config.py", "tools", "core", target=main)

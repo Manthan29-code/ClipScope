@@ -95,12 +95,9 @@ Copy the forwarding hostname (without `https://`) into `NGROK_HOST=` in `.env`.
 
 **Terminal 2:**
 ```powershell
-# Standard start:
 uv run python server.py
-
-# Or with hot-reload (auto-restarts whenever .env or Python files change):
-uv run watchfiles "python server.py" .env server.py config.py tools core
 ```
+*(Automatically hot-reloads whenever `.env` or Python files change if `watchfiles` is installed.)*
 
 ### 2. Connect to Gemini
 Add this URL as your custom MCP server in Gemini:
