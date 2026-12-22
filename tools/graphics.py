@@ -70,7 +70,8 @@ def render_motion_graphic(template: str, props: dict, duration_sec: float, out_m
     raw = out.with_name(out.stem + "_raw.mp4")
     pf = out.with_suffix(".props.json")
     pf.write_text(json.dumps(payload), encoding="utf-8")
-    r = subprocess.run([shutil.which("npx") or "npx", "remotion", "render", "src/index.ts",
+    npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
+    r = subprocess.run([npx, "remotion", "render", "src/index.ts",
                         comp_id, str(raw), f"--props={pf}"], cwd=REMOTION,
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
     if r.returncode:

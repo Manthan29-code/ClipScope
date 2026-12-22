@@ -20,7 +20,7 @@ def trim_and_speed_clip(video_path: str, start_sec: float, end_sec: float, out_m
         vf += f",tpad=stop_mode=clone:stop_duration={dur}"
     args = ["-ss", start_sec, "-t", length, "-i", src]
     if info["has_audio"]:
-        args += ["-map", "0:v:0", "-map", "0:a:0", "-af", f"atempo={speed},apad"]
+        args += ["-map", "0:v:0", "-map", "0:a:0", "-af", f"atempo={speed}"]
     else:                                    # add silence so later joins never fail
         args += ["-f", "lavfi", "-i", f"anullsrc=r={config.RATE}:cl=stereo", "-map", "0:v:0", "-map", "1:a:0"]
     ffmpeg.run([*args, "-vf", vf, "-t", dur, *ffmpeg.ENC, out])

@@ -118,7 +118,8 @@ def build_3d(template: str, image: Path, duration_sec: float, out: Path) -> dict
     shutil.copy(image, shot)               # Remotion can only read from public/
     try:
         pf.write_text(json.dumps({"screenshot": shot.name, "durationSec": duration_sec}), encoding="utf-8")
-        r = subprocess.run([shutil.which("npx") or "npx", "remotion", "render", "src/index.ts", template,
+        npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
+        r = subprocess.run([npx, "remotion", "render", "src/index.ts", template,
                             str(raw), f"--props={pf}", f"--gl={os.getenv('REMOTION_GL', 'angle')}"],
                            cwd=REMOTION, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", stdin=subprocess.DEVNULL, timeout=1800)

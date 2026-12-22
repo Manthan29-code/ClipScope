@@ -17,6 +17,6 @@ def status(job_id: str) -> dict:
         return {"status": "unknown"}
     if not f.done():
         return {"status": "running"}
-    if f.exception():
-        return {"status": "failed", "error": str(f.exception())[-500:]}
+    if exc := f.exception():
+        return {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[-1000:]}
     return {"status": "done", "result": f.result()}

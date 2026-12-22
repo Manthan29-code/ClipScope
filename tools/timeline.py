@@ -1,10 +1,13 @@
+import asyncio
 import json
+import re
 import uuid
 from core import ffmpeg, jobs, paths
 from tools import edit, voice, subtitles, graphics
 
 FILE, TRANS = "timeline.json", 0.5
 KEYS = {"video", "start", "end", "text", "voice", "rate", "zoom", "overlay"}
+_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 def _load() -> dict:
@@ -14,8 +17,8 @@ def _load() -> dict:
 
 def update_scene(scene_id: str, changes: dict) -> dict:
     """Add or change one scene. Scenes play in order of scene_id (s01, s02, ...)."""
-    if not (scene_id.isalnum() and set(changes) <= KEYS):
-        raise ValueError(f"scene_id must be alphanumeric; allowed keys: {sorted(KEYS)}")
+    if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
+        raise ValueError(f"scene_id must be alphanumeric/_/-; allowed keys: {sorted(KEYS)}")
     data = _load()
     scene = data["scenes"].setdefault(scene_id, {})
     scene.update(changes)
@@ -23,17 +26,26 @@ def update_scene(scene_id: str, changes: dict) -> dict:
     return {scene_id: scene}
 
 
-async def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -> dict:
-    """Voice every scene, then render video in the background. Returns a job_id."""
-    scenes = [s for _, s in sorted(_load()["scenes"].items())]
-    if not name.isalnum() or len(scenes) < 1:
-        raise ValueError("Give an alphanumeric name and add scenes first")
-    work = f"work/{name}_{uuid.uuid4().hex[:6]}"
+async def _voice_all(scenes: list[dict], work: str) -> list[dict]:
     voices = []
     for i, s in enumerate(scenes):          # 1. audio first: it decides the lengths
         opts = {k: s[k] for k in ("voice", "rate") if k in s}
         voices.append(await voice.generate_tts(s["text"], f"{work}/v{i}.mp3", **opts))
-    return {"job_id": jobs.start(build, name, scenes, voices, work, bgm_path, burn)}
+    return voices
+
+
+def build_with_tts(name: str, scenes: list[dict], work: str, bgm_path: str | None, burn: bool) -> dict:
+    voices = asyncio.run(_voice_all(scenes, work))
+    return build(name, scenes, voices, work, bgm_path, burn)
+
+
+def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -> dict:
+    """Queue TTS + full video render in the background. Returns a job_id immediately."""
+    scenes = [s for _, s in sorted(_load()["scenes"].items())]
+    if not _NAME_RE.match(name) or len(scenes) < 1:
+        raise ValueError("Give a valid name (letters, numbers, _ or -) and add scenes first")
+    work = f"work/{name}_{uuid.uuid4().hex[:6]}"
+    return {"job_id": jobs.start(build_with_tts, name, scenes, work, bgm_path, burn)}
 
 
 def build(name, scenes, voices, work, bgm_path, burn) -> dict:
