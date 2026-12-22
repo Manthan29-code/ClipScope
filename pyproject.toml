@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "edge-tts>=7.4.2",
     "fastmcp>=4.2.11",
+    "manim>=0.22.1",
     "numpy>=2.4.6",
     "pillow>=13.0.0",
     "static-ffmpeg>=3.0",

@@ -1,6 +1,6 @@
 from fastmcp import FastMCP
 import config
-from tools import inspect, edit, voice, subtitles, graphics, timeline
+from tools import inspect, edit, voice, subtitles, graphics, timeline, animation
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("VideoScope")
@@ -15,6 +15,8 @@ TOOLS = [
     subtitles.generate_subtitles, subtitles.burn_subtitles,
     graphics.create_overlay_png, graphics.apply_overlay,                         # Part 4
     timeline.update_scene, timeline.render_timeline, timeline.get_job_status,    # Part 5
+    graphics.render_motion_graphic,                                              # Part 6
+    animation.render_manim_animation,                                            # Part 7
 ]
 for fn in TOOLS:
     mcp.tool(fn)
