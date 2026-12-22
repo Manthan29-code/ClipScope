@@ -1,5 +1,6 @@
 import os
 from fastmcp import FastMCP
+from starlette.responses import JSONResponse
 import config
 from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis
 
@@ -23,6 +24,11 @@ TOOLS = [
 ]
 for fn in TOOLS:
     mcp.tool(fn)
+
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health(_request):
+    return JSONResponse({"status": "ok"})
 
 def main() -> None:
     if len(config.SECRET) < 24:
