@@ -1,6 +1,6 @@
 from fastmcp import FastMCP
 import config
-from tools import inspect, edit, voice
+from tools import inspect, edit, voice, subtitles, graphics
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("VideoScope")
@@ -12,6 +12,8 @@ TOOLS = [
     edit.trim_and_speed_clip, edit.zoom_focus,
     edit.concat_with_transitions, edit.mux_final_video,                          # Part 2
     voice.list_tts_voices, voice.generate_tts, voice.mix_audio_timeline,         # Part 3
+    subtitles.generate_subtitles, subtitles.burn_subtitles,
+    graphics.create_overlay_png, graphics.apply_overlay,                         # Part 4
 ]
 for fn in TOOLS:
     mcp.tool(fn)

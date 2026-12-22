@@ -1,0 +1,63 @@
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+import config
+from core import ffmpeg, paths
+
+
+def _font(size: int):
+    try:
+        return ImageFont.truetype(config.FONT, size)
+    except OSError:
+        return ImageFont.load_default(size)
+
+
+def create_overlay_png(title: str, out_png: str, subtitle: str = "", badge_text: str = "") -> dict:
+    """Transparent 1920x1080 lower-third banner."""
+    out = paths.new_file(out_png)
+    im = Image.new("RGBA", (config.W, config.H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([80, 830, 1200, 1010], radius=24, fill=(15, 18, 28, 225))
+    d.text((120, 855), title[:40], font=_font(56), fill="white")
+    d.text((120, 940), subtitle[:65], font=_font(34), fill=(180, 190, 210))
+    if badge_text:
+        d.rounded_rectangle([80, 750, 340, 815], radius=16, fill=(79, 70, 229, 255))
+        d.text((105, 762), badge_text[:14], font=_font(32), fill="white")
+    im.save(out)
+    return {"path": paths.rel(out)}
+
+
+def apply_overlay(video_path: str, overlay_png: str, out_mp4: str,
+                  start_sec: float = 0, end_sec: float = 9999) -> dict:
+    """Show a transparent PNG on the video between two times."""
+    v, png, out = paths.safe(video_path), paths.safe(overlay_png), paths.new_file(out_mp4)
+    ffmpeg.run(["-i", v, "-i", png, "-filter_complex",
+                f"[0:v][1:v]overlay=0:0:enable='between(t,{start_sec},{end_sec})'[o]",
+                "-map", "[o]", "-map", "0:a?", *ffmpeg.ENC, out])
+    return {"path": paths.rel(out)}
+
+
+REMOTION = Path(__file__).resolve().parents[1] / "remotion"
+TEMPLATES = {"Intro", "Outro", "FeatureCard"}     # must match ids in Root.tsx
+
+
+def render_motion_graphic(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
+    """Render a fixed Remotion template with JSON props."""
+    if template not in TEMPLATES or not 1 <= duration_sec <= 15:
+        raise ValueError(f"template must be one of {sorted(TEMPLATES)}, duration 1-15s")
+    out = paths.new_file(out_mp4)
+    raw = out.with_name(out.stem + "_raw.mp4")
+    pf = out.with_suffix(".props.json")
+    pf.write_text(json.dumps({**props, "durationSec": duration_sec}), encoding="utf-8")
+    r = subprocess.run([shutil.which("npx") or "npx", "remotion", "render", "src/index.ts",
+                        template, str(raw), f"--props={pf}"], cwd=REMOTION,
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
+    if r.returncode:
+        raise RuntimeError(r.stderr[-800:])
+    # add a silent track and normalize, so it can be joined with other clips
+    ffmpeg.run(["-i", raw, "-f", "lavfi", "-i", f"anullsrc=r={config.RATE}:cl=stereo",
+                "-map", "0:v", "-map", "1:a", "-vf", ffmpeg.FIT, "-t", duration_sec, *ffmpeg.ENC, out])
+    raw.unlink()
+    return {"path": paths.rel(out), "duration": duration_sec}
