@@ -1,7 +1,9 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 import static_ffmpeg
 
+load_dotenv(override=True)
 static_ffmpeg.add_paths()
 
 ROOT = Path(os.getenv("WORKSPACE_ROOT", "workspace")).resolve()

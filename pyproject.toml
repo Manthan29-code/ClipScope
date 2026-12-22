@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "VideoScope MCP: local MCP server for inspecting and editing video"
 requires-python = ">=3.11"
 dependencies = [
+    "edge-tts>=7.4.2",
     "fastmcp>=4.2.11",
+    "numpy>=2.4.6",
     "pillow>=13.0.0",
     "static-ffmpeg>=3.0",
 ]

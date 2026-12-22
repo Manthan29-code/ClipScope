@@ -1,6 +1,6 @@
 from fastmcp import FastMCP
 import config
-from tools import inspect, edit
+from tools import inspect, edit, voice
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("VideoScope")
@@ -11,6 +11,7 @@ TOOLS = [
     inspect.contact_sheet, inspect.view_frame,                                   # Part 1
     edit.trim_and_speed_clip, edit.zoom_focus,
     edit.concat_with_transitions, edit.mux_final_video,                          # Part 2
+    voice.list_tts_voices, voice.generate_tts, voice.mix_audio_timeline,         # Part 3
 ]
 for fn in TOOLS:
     mcp.tool(fn)
