@@ -13,10 +13,13 @@ def safe(rel: str, *, must_exist: bool = True) -> Path:
 
 
 def new_file(rel: str) -> Path:
-    """Output path: inside ROOT and never overwrites an existing file."""
+    """Output path: inside ROOT and never overwrites a non-empty existing file."""
     p = safe(rel, must_exist=False)
     if p.exists():
-        raise ValueError(f"File already exists, choose another name: {rel}")
+        if p.stat().st_size == 0:
+            p.unlink()
+        else:
+            raise ValueError(f"File already exists, choose another name: {rel}")
     p.parent.mkdir(parents=True, exist_ok=True)
     return p
 

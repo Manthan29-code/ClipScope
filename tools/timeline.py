@@ -35,6 +35,7 @@ async def _voice_all(scenes: list[dict], work: str) -> list[dict]:
 
 
 def build_with_tts(name: str, scenes: list[dict], work: str, bgm_path: str | None, burn: bool) -> dict:
+    jobs.set_current_stage("tts")
     voices = asyncio.run(_voice_all(scenes, work))
     return build(name, scenes, voices, work, bgm_path, burn)
 
@@ -51,6 +52,7 @@ def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -
 def build(name, scenes, voices, work, bgm_path, burn) -> dict:
     clips, schedule, start = [], [], 0.0
     for i, (s, v) in enumerate(zip(scenes, voices)):
+        jobs.set_current_stage(f"encode_c{i}")
         target = ffmpeg.on_frame(v["duration"] + TRANS + 0.2)   # pad > transition
         c = edit.trim_and_speed_clip(s["video"], s["start"], s["end"], f"{work}/c{i}.mp4",
                                      target_duration=target)
@@ -69,14 +71,19 @@ def build(name, scenes, voices, work, bgm_path, burn) -> dict:
         schedule.append({"path": v["path"], "start": start})
         start += clip_dur - TRANS                               # same overlap as xfade
     if len(clips) > 1:
+        jobs.set_current_stage("concat")
         video = edit.concat_with_transitions(clips, f"{work}/joined.mp4", duration=TRANS)["path"]
     else:
         video = clips[0]
     total = ffmpeg.probe(paths.safe(video))["duration"]
+    jobs.set_current_stage("mix_audio")
     audio = voice.mix_audio_timeline(total, schedule, f"{work}/master.wav", bgm_path)["path"]
+    jobs.set_current_stage("subtitles")
     srt = subtitles.generate_subtitles(schedule, f"{work}/subs.srt")["path"]
     if burn:
+        jobs.set_current_stage("burn_subtitles")
         video = subtitles.burn_subtitles(video, srt, f"{work}/subbed.mp4")["path"]
+    jobs.set_current_stage("mux")
     final = edit.mux_final_video(video, audio, f"out/{name}_{work[-6:]}.mp4")
     return {**final, "subtitles": srt}
 
@@ -84,3 +91,24 @@ def build(name, scenes, voices, work, bgm_path, burn) -> dict:
 def get_job_status(job_id: str) -> dict:
     """Check a background render."""
     return jobs.status(job_id)
+
+
+def _list_nonzero(folder: str) -> list[dict]:
+    base = paths.safe(folder, must_exist=False)
+    if not base.exists():
+        return []
+    return [
+        {"path": paths.rel(p), "mb": round(p.stat().st_size / 1e6, 2)}
+        for p in sorted(base.rglob("*"))
+        if p.is_file() and p.stat().st_size > 0 and not p.name.startswith(".tmp_")
+    ][:100]
+
+
+def get_project_state() -> dict:
+    """Return saved timeline.json scenes, recent background jobs, and valid work/out files."""
+    return {
+        "scenes": _load().get("scenes", {}),
+        "jobs": jobs.recent(10),
+        "work_files": _list_nonzero("work"),
+        "out_files": _list_nonzero("out"),
+    }

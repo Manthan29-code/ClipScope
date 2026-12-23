@@ -17,7 +17,8 @@ TOOLS = [
     voice.list_tts_voices, voice.generate_tts, voice.mix_audio_timeline,         # Part 3
     subtitles.generate_subtitles, subtitles.burn_subtitles,
     graphics.create_overlay_png, graphics.apply_overlay,                         # Part 4
-    timeline.update_scene, timeline.render_timeline, timeline.get_job_status,    # Part 5
+    timeline.update_scene, timeline.render_timeline,
+    timeline.get_job_status, timeline.get_project_state,                         # Part 5
     graphics.render_motion_graphic,                                              # Part 6
     animation.render_manim_animation,                                            # Part 7
     animation.render_3d_showcase,                                                # Part 8
