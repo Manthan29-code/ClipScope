@@ -5,6 +5,8 @@ import {FloatingScreen, PhoneRotate, ShowcaseProps} from './Showcase';
 import {MotionScene, MotionSceneProps} from './MotionScene';
 import {BulletList, CallToAction, CodeBlock, SplitCompare, StatCounter} from './Presets';
 import {
+  Custom3D,
+  Custom3DProps,
   FloatingCards3D,
   FloatingCardsProps,
   GlbProps,
@@ -46,7 +48,7 @@ export const Root: React.FC = () => (
         key={id} id={id} component={Component as React.FC<any>}
         width={1920} height={1080} fps={30} durationInFrames={120}
         defaultProps={defaults as any}
-        calculateMetadata={({props}: {props: {durationSec: number}}) => ({durationInFrames: Math.round(props.durationSec * 30)})}
+        calculateMetadata={({props}) => ({durationInFrames: Math.round(Number(props.durationSec ?? 4) * 30)})}
       />
     ))}
     <Composition
@@ -77,6 +79,12 @@ export const Root: React.FC = () => (
       id="FloatingCards3D" component={FloatingCards3D}
       width={1920} height={1080} fps={30} durationInFrames={150}
       defaultProps={{screenshots: [], title: '', durationSec: 5} as FloatingCardsProps}
+      calculateMetadata={({props}) => ({durationInFrames: Math.round(props.durationSec * 30)})}
+    />
+    <Composition
+      id="Custom3D" component={Custom3D}
+      width={1920} height={1080} fps={30} durationInFrames={150}
+      defaultProps={{objects: [], packets: [], title: '', durationSec: 5} as Custom3DProps}
       calculateMetadata={({props}) => ({durationInFrames: Math.round(props.durationSec * 30)})}
     />
   </>

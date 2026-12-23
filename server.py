@@ -2,7 +2,7 @@ import os
 from fastmcp import FastMCP
 from starlette.responses import JSONResponse
 import config
-from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets
+from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets, glb
 
 config.ROOT.mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("ClipScope", mask_error_details=False)
@@ -22,6 +22,7 @@ TOOLS = [
     animation.render_3d_showcase,                                                # Part 8
     audio_analysis.transcribe_audio, audio_analysis.analyze_audio_pace,          # Part 9
     assets.fetch_asset, assets.render_asset_png, animation.render_3d_scene,      # Part 12
+    glb.inspect_glb, glb.edit_glb,                                               # Part 13
 ]
 for fn in TOOLS:
     mcp.tool(fn)

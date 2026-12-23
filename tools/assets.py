@@ -14,6 +14,8 @@ from core import paths
 
 REMOTION = Path(__file__).resolve().parents[1] / "remotion"
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+_MODEL_EXTS = {".glb", ".gltf"}
+_FOLDERS = {"assets", "reference", "models"}
 _MAX_BYTES = 25 * 1024 * 1024
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -44,11 +46,13 @@ def _check_public_url(url: str) -> None:
             raise ValueError(f"Blocked non-public IP address: {ip}")
 
 
-def fetch_asset(url: str, filename: str) -> dict:
-    """Download an image from an http/https URL into workspace/assets/<filename>."""
+def fetch_asset(url: str, filename: str, folder: str = "assets") -> dict:
+    """Download an image or .glb/.gltf 3D model from an http/https URL into workspace/<folder>/<filename>."""
+    if folder not in _FOLDERS:
+        raise ValueError(f"folder must be one of {sorted(_FOLDERS)}")
     _check_public_url(url)
-    safe_name = _safe_asset_name(filename, _IMAGE_EXTS)
-    out = paths.safe(f"assets/{safe_name}", must_exist=False)
+    safe_name = _safe_asset_name(filename, _IMAGE_EXTS | _MODEL_EXTS)
+    out = paths.safe(f"{folder}/{safe_name}", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
 
     req = urllib.request.Request(url, headers={"User-Agent": "ClipScope/1.0"})
@@ -57,15 +61,28 @@ def fetch_asset(url: str, filename: str) -> dict:
     if len(data) > _MAX_BYTES:
         raise ValueError("Downloaded file exceeds 25 MB limit")
 
+    ext = out.suffix.lower()
+    if ext in _MODEL_EXTS:
+        if ext == ".glb" and not data.startswith(b"glTF"):
+            raise ValueError("Downloaded file is not a valid binary .glb")
+        tmp = out.with_name(f".tmp_{out.name}")
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, out)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+        return {"path": paths.rel(out), "mb": round(out.stat().st_size / 1e6, 2)}
+
     with Image.open(BytesIO(data)) as im:
         im.verify()
     with Image.open(BytesIO(data)) as im:
         w, h = im.size
         tmp = out.with_name(f".tmp_{out.name}")
         try:
-            if out.suffix.lower() == ".png":
+            if ext == ".png":
                 im.save(tmp, format="PNG")
-            elif out.suffix.lower() in {".jpg", ".jpeg"}:
+            elif ext in {".jpg", ".jpeg"}:
                 im.convert("RGB").save(tmp, format="JPEG", quality=92)
             else:
                 im.save(tmp, format="WEBP", quality=92)

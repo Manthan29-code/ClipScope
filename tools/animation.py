@@ -143,7 +143,7 @@ def render_3d_showcase(template: str, screenshot: str, duration_sec: float, out_
     return {"job_id": jobs.start(build_3d, template, image, duration_sec, paths.new_file(out_mp4))}
 
 
-SCENES_3D = {"GlbShowcase", "LaptopShowcase", "ServerRack3D", "FloatingCards3D"}
+SCENES_3D = {"GlbShowcase", "LaptopShowcase", "ServerRack3D", "FloatingCards3D", "Custom3D"}
 
 
 def _stage_asset(rel_path: str, allowed_exts: set[str], staged: list[Path]) -> str:
@@ -170,6 +170,16 @@ def build_3d_scene(template: str, props: dict, duration_sec: float, out: Path) -
             payload["screenshot"] = _stage_asset(shot, {".png", ".jpg", ".jpeg", ".webp"}, staged)
         if shots := props.get("screenshots"):
             payload["screenshots"] = [_stage_asset(s, {".png", ".jpg", ".jpeg", ".webp"}, staged) for s in shots[:4]]
+        if objs := props.get("objects"):
+            new_objs = []
+            for o in objs[:24]:
+                item = {**o}
+                if m := item.get("model"):
+                    item["model"] = _stage_asset(m, {".glb", ".gltf"}, staged)
+                if s := item.get("screenshot"):
+                    item["screenshot"] = _stage_asset(s, {".png", ".jpg", ".jpeg", ".webp"}, staged)
+                new_objs.append(item)
+            payload["objects"] = new_objs
         pf.write_text(json.dumps(payload), encoding="utf-8")
         npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
         r = subprocess.run(
@@ -190,7 +200,7 @@ def build_3d_scene(template: str, props: dict, duration_sec: float, out: Path) -
 
 
 def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
-    """Render a 3D Remotion scene (GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D). Returns a job_id."""
+    """Render a 3D Remotion scene (GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or prompt-driven Custom3D). Returns a job_id."""
     if template not in SCENES_3D or not 2 <= duration_sec <= 15:
         raise ValueError(f"template must be one of {sorted(SCENES_3D)}, duration 2-15s")
     if model := props.get("model"):
@@ -199,4 +209,9 @@ def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: st
         paths.safe(shot)
     for s in props.get("screenshots", [])[:4]:
         paths.safe(s)
+    for o in props.get("objects", [])[:24]:
+        if m := o.get("model"):
+            paths.safe(m)
+        if s := o.get("screenshot"):
+            paths.safe(s)
     return {"job_id": jobs.start(build_3d_scene, template, props, duration_sec, paths.new_file(out_mp4))}

@@ -6,12 +6,14 @@ from fastmcp.utilities.types import Image
 import config
 from core import ffmpeg, paths
 
-MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg"}
+MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg", ".webp", ".glb", ".gltf"}
 
 
 def list_media(directory: str = ".") -> list[dict]:
     """List media files inside a workspace folder."""
-    base = paths.safe(directory)
+    base = paths.safe(directory, must_exist=False)
+    if not base.exists():
+        return []
     return [{"path": paths.rel(p), "mb": round(p.stat().st_size / 1e6, 2)}
             for p in sorted(base.rglob("*"))
             if p.suffix.lower() in MEDIA and p.resolve().is_relative_to(config.ROOT)][:100]

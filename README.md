@@ -31,8 +31,8 @@ Gemini acts as the **director** (deciding cuts, pacing, scripts, and visuals), w
 | **Auto Voice-Synced Timeline** | `update_scene`, `render_timeline`, `get_job_status` | Voices every scene first, fits clip speeds (`0.75x`–`1.5x`) to narration, applies per-scene `zoom` and `overlay`, burns subtitles, and renders in the background. |
 | **Motion Graphics (Remotion)** | `render_motion_graphic` | Renders 8 preset templates (`Intro`, `Outro`, `FeatureCard`, `BulletList`, `StatCounter`, `SplitCompare`, `CodeBlock`, `CallToAction`) or falls back to the general JSON-driven `MotionScene` engine. |
 | **Algorithm & System Diagrams (Manim)** | `render_manim_animation` | Animates `BubbleSort`, `BinaryTree`, `GraphBFS`, `Flowchart`, and `SystemDesign` (packet-flow architecture diagrams) with plain text—no LaTeX required. |
-| **3D Device Mockups & Scenes** | `render_3d_showcase`, `render_3d_scene` | Renders `PhoneRotate`, `FloatingScreen`, `GlbShowcase` (`.glb`/`.gltf`), `LaptopShowcase`, `ServerRack3D`, and `FloatingCards3D` using Three.js. |
-| **Asset Ingestion & HTML Mockups** | `fetch_asset`, `render_asset_png` | Safely downloads remote images into `assets/` (with SSRF checks) and renders self-contained HTML/CSS/SVG mockups to PNG via headless Chromium. |
+| **3D Device Mockups & Scenes** | `render_3d_showcase`, `render_3d_scene` | Renders `PhoneRotate`, `FloatingScreen`, `GlbShowcase`, `LaptopShowcase`, `ServerRack3D`, `FloatingCards3D`, and prompt-driven `Custom3D` using Three.js. |
+| **Asset Ingestion & `.glb` Tools** | `fetch_asset`, `render_asset_png`, `inspect_glb`, `edit_glb` | Downloads images/3D models into `assets/`, `reference/`, or `models/` (with SSRF checks), renders HTML/SVG to PNG, and inspects/edits `.glb` models. |
 
 ---
 

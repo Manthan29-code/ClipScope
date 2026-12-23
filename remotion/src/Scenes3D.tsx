@@ -221,3 +221,171 @@ export const FloatingCards3D: React.FC<FloatingCardsProps> = ({screenshots = [],
     </AbsoluteFill>
   );
 };
+
+export type CustomObj = {
+  type: 'box' | 'sphere' | 'cylinder' | 'torus' | 'cone' | 'plane' | 'glb' | 'label';
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: number | [number, number, number];
+  color?: string;
+  emissive?: string;
+  metalness?: number;
+  roughness?: number;
+  spin?: number;
+  bob?: number;
+  model?: string;
+  screenshot?: string;
+  text?: string;
+  size?: number;
+};
+
+export type CustomPacket = {
+  from: [number, number, number];
+  to: [number, number, number];
+  color?: string;
+  speed?: number;
+};
+
+export type Custom3DProps = {
+  bg?: string;
+  title?: string;
+  camera?: {from?: [number, number, number]; to?: [number, number, number]};
+  objects?: CustomObj[];
+  packets?: CustomPacket[];
+  durationSec: number;
+};
+
+const CustomGlbNode: React.FC<{model: string; color?: string}> = ({model, color}) => {
+  const gltf = useGLTF(staticFile(model));
+  const cloned = React.useMemo(() => gltf.scene.clone(true), [gltf.scene]);
+  useEffect(() => {
+    if (!color) return;
+    cloned.traverse((obj: any) => {
+      if (obj.isMesh && obj.material) {
+        obj.material = obj.material.clone();
+        obj.material.color = new THREE.Color(color);
+      }
+    });
+  }, [cloned, color]);
+  return <primitive object={cloned} />;
+};
+
+const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [number, number, number]}> = ({
+  text, color = '#ffffff', size = 0.36, pos,
+}) => {
+  const tex = React.useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = 'bold 84px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = color;
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    }
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, [text, color]);
+  const w = size * 8;
+  const h = size * 2;
+  return (
+    <mesh position={pos}>
+      <planeGeometry args={[w, h]} />
+      <meshBasicMaterial map={tex} transparent toneMapped={false} />
+    </mesh>
+  );
+};
+
+const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
+  const tex = useTexture(obj.screenshot);
+  const pos = obj.position ?? [0, 0, 0];
+  const rot = obj.rotation ?? [0, 0, 0];
+  const sc: [number, number, number] = Array.isArray(obj.scale)
+    ? obj.scale
+    : [obj.scale ?? 1, obj.scale ?? 1, obj.scale ?? 1];
+  const bobY = obj.bob ? Math.sin(t * 2) * obj.bob : 0;
+  const spinY = obj.spin ? t * obj.spin : 0;
+
+  if (obj.type === 'label') {
+    return <Label3D text={obj.text ?? ''} color={obj.color} size={obj.size} pos={[pos[0], pos[1] + bobY, pos[2]]} />;
+  }
+  if (obj.type === 'glb' && obj.model) {
+    return (
+      <group position={[pos[0], pos[1] + bobY, pos[2]]} rotation={[rot[0], rot[1] + spinY, rot[2]]} scale={sc}>
+        <Suspense fallback={null}>
+          <CustomGlbNode model={obj.model} color={obj.color} />
+        </Suspense>
+      </group>
+    );
+  }
+  return (
+    <mesh position={[pos[0], pos[1] + bobY, pos[2]]} rotation={[rot[0], rot[1] + spinY, rot[2]]} scale={sc}>
+      {obj.type === 'sphere' ? <sphereGeometry args={[0.7, 24, 24]} /> : null}
+      {obj.type === 'cylinder' ? <cylinderGeometry args={[0.6, 0.6, 1.2, 24]} /> : null}
+      {obj.type === 'torus' ? <torusGeometry args={[0.7, 0.22, 16, 48]} /> : null}
+      {obj.type === 'cone' ? <coneGeometry args={[0.7, 1.3, 24]} /> : null}
+      {obj.type === 'plane' ? <planeGeometry args={[1.8, 1.1]} /> : null}
+      {obj.type === 'box' ? <boxGeometry args={[1.2, 1.2, 1.2]} /> : null}
+      {tex ? (
+        <meshBasicMaterial map={tex} toneMapped={false} />
+      ) : (
+        <meshStandardMaterial
+          color={obj.color ?? '#6366f1'}
+          emissive={obj.emissive ?? '#000000'}
+          emissiveIntensity={obj.emissive ? 1.2 : 0}
+          metalness={obj.metalness ?? 0.45}
+          roughness={obj.roughness ?? 0.35}
+        />
+      )}
+    </mesh>
+  );
+};
+
+export const Custom3D: React.FC<Custom3DProps> = ({
+  bg = '#0b1020',
+  title,
+  camera,
+  objects = [],
+  packets = [],
+}) => {
+  const frame = useCurrentFrame();
+  const {width, height, fps, durationInFrames} = useVideoConfig();
+  const t = frame / fps;
+  const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
+  const camFrom = camera?.from ?? [0, 1.5, 7.5];
+  const camTo = camera?.to ?? camFrom;
+  const camPos: [number, number, number] = [
+    interpolate(progress, [0, 1], [camFrom[0], camTo[0]]),
+    interpolate(progress, [0, 1], [camFrom[1], camTo[1]]),
+    interpolate(progress, [0, 1], [camFrom[2], camTo[2]]),
+  ];
+  return (
+    <AbsoluteFill style={{background: bg}}>
+      <ThreeCanvas width={width} height={height} camera={{position: camPos, fov: 42}}>
+        <ambientLight intensity={1.1} />
+        <directionalLight position={[4, 6, 5]} intensity={2.0} />
+        <pointLight position={[-4, 2, 3]} intensity={1.2} color="#38bdf8" />
+        {objects.slice(0, 24).map((obj, i) => (
+          <CustomItem key={i} obj={obj} t={t} />
+        ))}
+        {packets.slice(0, 12).map((p, i) => {
+          const k = (t * (p.speed ?? 0.7) + i * 0.25) % 1;
+          const x = p.from[0] + (p.to[0] - p.from[0]) * k;
+          const y = p.from[1] + (p.to[1] - p.from[1]) * k;
+          const z = p.from[2] + (p.to[2] - p.from[2]) * k;
+          return (
+            <mesh key={i} position={[x, y, z]}>
+              <sphereGeometry args={[0.14, 16, 16]} />
+              <meshStandardMaterial color={p.color ?? '#38bdf8'} emissive={p.color ?? '#38bdf8'} emissiveIntensity={2.4} />
+            </mesh>
+          );
+        })}
+      </ThreeCanvas>
+      <TitleOverlay title={title} />
+    </AbsoluteFill>
+  );
+};
