@@ -4,7 +4,8 @@ from starlette.responses import JSONResponse
 import config
 from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets, glb
 
-config.ROOT.mkdir(parents=True, exist_ok=True)
+for d in ("raw", "work", "out", "assets", "models", "reference"):
+    (config.ROOT / d).mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("ClipScope", mask_error_details=False)
 
 # Add each part's tools here as you finish it

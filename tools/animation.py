@@ -201,8 +201,8 @@ def build_3d_scene(template: str, props: dict, duration_sec: float, out: Path) -
 
 def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
     """Render a 3D Remotion scene (GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or prompt-driven Custom3D). Returns a job_id."""
-    if template not in SCENES_3D or not 2 <= duration_sec <= 15:
-        raise ValueError(f"template must be one of {sorted(SCENES_3D)}, duration 2-15s")
+    if template not in SCENES_3D or not 2 <= duration_sec <= 30:
+        raise ValueError(f"template must be one of {sorted(SCENES_3D)}, duration 2-30s")
     if model := props.get("model"):
         paths.safe(model)
     if shot := props.get("screenshot"):
