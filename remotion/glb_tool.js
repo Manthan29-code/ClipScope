@@ -58,7 +58,10 @@ async function main() {
       for (const mat of root.listMaterials()) {
         const name = mat.getName() || '';
         const hex = opts.materialColors[name] ?? opts.materialColors['*'];
-        if (hex) mat.setBaseColorFactor(hexToRgba(hex));
+        if (hex) {
+          mat.setBaseColorFactor(hexToRgba(hex));
+          mat.setBaseColorTexture(null);
+        }
       }
     }
     const s = opts.scale ?? 1;
