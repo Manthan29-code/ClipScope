@@ -1,4 +1,4 @@
-import React, {Suspense, useEffect, useState} from 'react';
+import React, {Suspense, useEffect, useMemo, useState} from 'react';
 import {
   AbsoluteFill,
   continueRender,
@@ -12,6 +12,8 @@ import {
 import {ThreeCanvas} from '@remotion/three';
 import {useGLTF} from '@react-three/drei';
 import * as THREE from 'three';
+
+const DRACO_PATH = staticFile('draco/');
 
 const useTexture = (name?: string) => {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
@@ -46,16 +48,119 @@ const TitleOverlay: React.FC<{title?: string}> = ({title}) =>
     </div>
   ) : null;
 
-export type GlbProps = {model: string; title?: string; bg?: string; rotation?: boolean; durationSec: number};
-
-const GlbModel: React.FC<{file: string; rotY: number}> = ({file, rotY}) => {
-  const gltf = useGLTF(staticFile(file));
-  return <primitive object={gltf.scene} rotation={[0, rotY, 0]} />;
+export type RoadProps = {
+  enabled?: boolean;
+  speed?: number;
+  y?: number;
+  axis?: 'x' | 'z';
+  color?: string;
+  dashColor?: string;
 };
 
-export const GlbShowcase: React.FC<GlbProps> = ({model, title, bg = '#0b1020', rotation = true}) => {
+const ScrollingRoad: React.FC<{road?: RoadProps; t: number}> = ({road, t}) => {
+  if (!road?.enabled) return null;
+  const speed = road.speed ?? 6;
+  const y = road.y ?? -0.6;
+  const axis = road.axis ?? 'z';
+  const color = road.color ?? '#1e293b';
+  const dashColor = road.dashColor ?? '#f8fafc';
+  const spacing = 2.5;
+  const offset = (((t * speed) % spacing) + spacing) % spacing;
+
+  return (
+    <group position={[0, y, 0]} rotation={[0, axis === 'x' ? Math.PI / 2 : 0, 0]}>
+      <mesh position={[0, -0.05, 0]}>
+        <boxGeometry args={[4.8, 0.1, 44]} />
+        <meshStandardMaterial color={color} roughness={0.85} metalness={0.1} />
+      </mesh>
+      {Array.from({length: 18}).map((_, i) => {
+        const z = -22 + i * spacing - offset;
+        return (
+          <mesh key={i} position={[0, 0.01, z]}>
+            <boxGeometry args={[0.18, 0.02, 1.1]} />
+            <meshBasicMaterial color={dashColor} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+};
+
+export type AnimateMeshSpec = {axis: 'x' | 'y' | 'z'; speed: number};
+
+export type GlbProps = {
+  model: string;
+  title?: string;
+  bg?: string;
+  rotation?: boolean;
+  animateMeshes?: Record<string, AnimateMeshSpec>;
+  playAnimation?: string | number | boolean;
+  road?: RoadProps;
+  durationSec: number;
+};
+
+function matchPattern(name: string, pattern: string): boolean {
+  if (pattern === name) return true;
+  if (!pattern.includes('*')) return false;
+  const re = new RegExp('^' + pattern.split('*').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
+  return re.test(name);
+}
+
+const GlbModel: React.FC<{
+  file: string;
+  rotY: number;
+  t: number;
+  animateMeshes?: Record<string, AnimateMeshSpec>;
+  playAnimation?: string | number | boolean;
+}> = ({file, rotY, t, animateMeshes, playAnimation = true}) => {
+  const gltf = useGLTF(staticFile(file), DRACO_PATH);
+  const cloned = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
+
+  const mixerInfo = useMemo(() => {
+    const anims = gltf.animations || [];
+    if (playAnimation === false || anims.length === 0) return null;
+    let clip = anims[0];
+    if (typeof playAnimation === 'string') {
+      clip = anims.find((a) => a.name === playAnimation) ?? anims[0];
+    } else if (typeof playAnimation === 'number') {
+      clip = anims[playAnimation] ?? anims[0];
+    }
+    const mixer = new THREE.AnimationMixer(cloned);
+    mixer.clipAction(clip).play();
+    return {mixer, duration: clip.duration || 1};
+  }, [cloned, gltf.animations, playAnimation]);
+
+  if (mixerInfo) {
+    mixerInfo.mixer.setTime(t % mixerInfo.duration);
+  }
+
+  if (animateMeshes) {
+    const entries = Object.entries(animateMeshes);
+    cloned.traverse((obj: any) => {
+      if (!obj.name) return;
+      for (const [pattern, spec] of entries) {
+        if (matchPattern(obj.name, pattern)) {
+          obj.rotation[spec.axis || 'x'] = t * (spec.speed ?? 0);
+        }
+      }
+    });
+  }
+
+  return <primitive object={cloned} rotation={[0, rotY, 0]} />;
+};
+
+export const GlbShowcase: React.FC<GlbProps> = ({
+  model,
+  title,
+  bg = '#0b1020',
+  rotation = true,
+  animateMeshes,
+  playAnimation = true,
+  road,
+}) => {
   const frame = useCurrentFrame();
-  const {width, height, durationInFrames} = useVideoConfig();
+  const {width, height, fps, durationInFrames} = useVideoConfig();
+  const t = frame / fps;
   const rotY = rotation ? interpolate(frame, [0, durationInFrames - 1], [-0.8, 0.8]) : 0;
   return (
     <AbsoluteFill style={{background: bg}}>
@@ -63,8 +168,17 @@ export const GlbShowcase: React.FC<GlbProps> = ({model, title, bg = '#0b1020', r
         <ambientLight intensity={1.1} />
         <directionalLight position={[4, 6, 5]} intensity={2.2} />
         <directionalLight position={[-4, 2, -3]} intensity={1.0} color="#6366f1" />
+        <ScrollingRoad road={road} t={t} />
         <Suspense fallback={null}>
-          {model ? <GlbModel file={model} rotY={rotY} /> : null}
+          {model ? (
+            <GlbModel
+              file={model}
+              rotY={rotY}
+              t={t}
+              animateMeshes={animateMeshes}
+              playAnimation={playAnimation}
+            />
+          ) : null}
         </Suspense>
       </ThreeCanvas>
       <TitleOverlay title={title} />
@@ -222,6 +336,8 @@ export const FloatingCards3D: React.FC<FloatingCardsProps> = ({screenshots = [],
   );
 };
 
+export type BobSpec = number | {axis?: 'x' | 'y' | 'z'; amp?: number; freq?: number};
+
 export type CustomObj = {
   type: 'box' | 'sphere' | 'cylinder' | 'torus' | 'cone' | 'plane' | 'glb' | 'label';
   position?: [number, number, number];
@@ -231,8 +347,9 @@ export type CustomObj = {
   emissive?: string;
   metalness?: number;
   roughness?: number;
-  spin?: number;
-  bob?: number;
+  spin?: number | [number, number, number];
+  move?: [number, number, number];
+  bob?: BobSpec;
   model?: string;
   screenshot?: string;
   text?: string;
@@ -250,14 +367,15 @@ export type Custom3DProps = {
   bg?: string;
   title?: string;
   camera?: {from?: [number, number, number]; to?: [number, number, number]};
+  road?: RoadProps;
   objects?: CustomObj[];
   packets?: CustomPacket[];
   durationSec: number;
 };
 
 const CustomGlbNode: React.FC<{model: string; color?: string}> = ({model, color}) => {
-  const gltf = useGLTF(staticFile(model));
-  const cloned = React.useMemo(() => gltf.scene.clone(true), [gltf.scene]);
+  const gltf = useGLTF(staticFile(model), DRACO_PATH);
+  const cloned = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
   useEffect(() => {
     if (!color) return;
     cloned.traverse((obj: any) => {
@@ -273,7 +391,7 @@ const CustomGlbNode: React.FC<{model: string; color?: string}> = ({model, color}
 const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [number, number, number]}> = ({
   text, color = '#ffffff', size = 0.36, pos,
 }) => {
-  const tex = React.useMemo(() => {
+  const tex = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 256;
@@ -290,11 +408,9 @@ const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [numb
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }, [text, color]);
-  const w = size * 8;
-  const h = size * 2;
   return (
     <mesh position={pos}>
-      <planeGeometry args={[w, h]} />
+      <planeGeometry args={[size * 8, size * 2]} />
       <meshBasicMaterial map={tex} transparent toneMapped={false} />
     </mesh>
   );
@@ -302,46 +418,67 @@ const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [numb
 
 const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
   const tex = useTexture(obj.screenshot);
-  const pos = obj.position ?? [0, 0, 0];
+  const basePos = obj.position ?? [0, 0, 0];
+  const move = obj.move ?? [0, 0, 0];
   const rot = obj.rotation ?? [0, 0, 0];
   const sc: [number, number, number] = Array.isArray(obj.scale)
     ? obj.scale
     : [obj.scale ?? 1, obj.scale ?? 1, obj.scale ?? 1];
-  const bobY = obj.bob ? Math.sin(t * 2) * obj.bob : 0;
-  const spinY = obj.spin ? t * obj.spin : 0;
+
+  const bobVec: [number, number, number] = [0, 0, 0];
+  if (typeof obj.bob === 'number') {
+    bobVec[1] = Math.sin(t * 2) * obj.bob;
+  } else if (obj.bob) {
+    const idx = obj.bob.axis === 'x' ? 0 : obj.bob.axis === 'z' ? 2 : 1;
+    bobVec[idx] = Math.sin(t * (obj.bob.freq ?? 4)) * (obj.bob.amp ?? 0.08);
+  }
+
+  const pos: [number, number, number] = [
+    basePos[0] + move[0] * t + bobVec[0],
+    basePos[1] + move[1] * t + bobVec[1],
+    basePos[2] + move[2] * t + bobVec[2],
+  ];
+
+  const spinVec: [number, number, number] = Array.isArray(obj.spin)
+    ? [obj.spin[0] * t, obj.spin[1] * t, obj.spin[2] * t]
+    : [0, (obj.spin ?? 0) * t, 0];
 
   if (obj.type === 'label') {
-    return <Label3D text={obj.text ?? ''} color={obj.color} size={obj.size} pos={[pos[0], pos[1] + bobY, pos[2]]} />;
+    return <Label3D text={obj.text ?? ''} color={obj.color} size={obj.size} pos={pos} />;
   }
   if (obj.type === 'glb' && obj.model) {
     return (
-      <group position={[pos[0], pos[1] + bobY, pos[2]]} rotation={[rot[0], rot[1] + spinY, rot[2]]} scale={sc}>
-        <Suspense fallback={null}>
-          <CustomGlbNode model={obj.model} color={obj.color} />
-        </Suspense>
+      <group position={pos} rotation={rot} scale={sc}>
+        <group rotation={spinVec}>
+          <Suspense fallback={null}>
+            <CustomGlbNode model={obj.model} color={obj.color} />
+          </Suspense>
+        </group>
       </group>
     );
   }
   return (
-    <mesh position={[pos[0], pos[1] + bobY, pos[2]]} rotation={[rot[0], rot[1] + spinY, rot[2]]} scale={sc}>
-      {obj.type === 'sphere' ? <sphereGeometry args={[0.7, 24, 24]} /> : null}
-      {obj.type === 'cylinder' ? <cylinderGeometry args={[0.6, 0.6, 1.2, 24]} /> : null}
-      {obj.type === 'torus' ? <torusGeometry args={[0.7, 0.22, 16, 48]} /> : null}
-      {obj.type === 'cone' ? <coneGeometry args={[0.7, 1.3, 24]} /> : null}
-      {obj.type === 'plane' ? <planeGeometry args={[1.8, 1.1]} /> : null}
-      {obj.type === 'box' ? <boxGeometry args={[1.2, 1.2, 1.2]} /> : null}
-      {tex ? (
-        <meshBasicMaterial map={tex} toneMapped={false} />
-      ) : (
-        <meshStandardMaterial
-          color={obj.color ?? '#6366f1'}
-          emissive={obj.emissive ?? '#000000'}
-          emissiveIntensity={obj.emissive ? 1.2 : 0}
-          metalness={obj.metalness ?? 0.45}
-          roughness={obj.roughness ?? 0.35}
-        />
-      )}
-    </mesh>
+    <group position={pos} rotation={rot} scale={sc}>
+      <mesh rotation={spinVec}>
+        {obj.type === 'sphere' ? <sphereGeometry args={[0.7, 24, 24]} /> : null}
+        {obj.type === 'cylinder' ? <cylinderGeometry args={[0.6, 0.6, 1.2, 24]} /> : null}
+        {obj.type === 'torus' ? <torusGeometry args={[0.7, 0.22, 16, 48]} /> : null}
+        {obj.type === 'cone' ? <coneGeometry args={[0.7, 1.3, 24]} /> : null}
+        {obj.type === 'plane' ? <planeGeometry args={[1.8, 1.1]} /> : null}
+        {obj.type === 'box' ? <boxGeometry args={[1.2, 1.2, 1.2]} /> : null}
+        {tex ? (
+          <meshBasicMaterial map={tex} toneMapped={false} />
+        ) : (
+          <meshStandardMaterial
+            color={obj.color ?? '#6366f1'}
+            emissive={obj.emissive ?? '#000000'}
+            emissiveIntensity={obj.emissive ? 1.2 : 0}
+            metalness={obj.metalness ?? 0.45}
+            roughness={obj.roughness ?? 0.35}
+          />
+        )}
+      </mesh>
+    </group>
   );
 };
 
@@ -349,6 +486,7 @@ export const Custom3D: React.FC<Custom3DProps> = ({
   bg = '#0b1020',
   title,
   camera,
+  road,
   objects = [],
   packets = [],
 }) => {
@@ -369,6 +507,7 @@ export const Custom3D: React.FC<Custom3DProps> = ({
         <ambientLight intensity={1.1} />
         <directionalLight position={[4, 6, 5]} intensity={2.0} />
         <pointLight position={[-4, 2, 3]} intensity={1.2} color="#38bdf8" />
+        <ScrollingRoad road={road} t={t} />
         {objects.slice(0, 24).map((obj, i) => (
           <CustomItem key={i} obj={obj} t={t} />
         ))}

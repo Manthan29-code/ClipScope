@@ -1,5 +1,7 @@
 const fs = require('fs');
 const {NodeIO} = require('@gltf-transform/core');
+const {KHRONOS_EXTENSIONS} = require('@gltf-transform/extensions');
+const draco3d = require('draco3dgltf');
 
 function hexToRgba(hex) {
   const clean = String(hex).replace('#', '');
@@ -38,17 +40,24 @@ function computeBounds(doc) {
 
 async function main() {
   const [cmd, inPath, arg3, arg4] = process.argv.slice(2);
-  const io = new NodeIO();
+  const io = new NodeIO()
+    .registerExtensions(KHRONOS_EXTENSIONS)
+    .registerDependencies({
+      'draco3d.decoder': await draco3d.createDecoderModule(),
+      'draco3d.encoder': await draco3d.createEncoderModule(),
+    });
   const doc = await io.read(inPath);
   const root = doc.getRoot();
 
   if (cmd === 'inspect') {
     const meshes = root.listMeshes().map((m) => m.getName() || '(unnamed)');
+    const nodes = root.listNodes().map((n) => n.getName()).filter(Boolean);
+    const animations = root.listAnimations().map((a) => a.getName() || '(unnamed)');
     const materials = root.listMaterials().map((m) => ({
       name: m.getName() || '(unnamed)',
       color: rgbaToHex(m.getBaseColorFactor()),
     }));
-    console.log(JSON.stringify({meshes, materials, bounds: computeBounds(doc)}));
+    console.log(JSON.stringify({meshes, nodes, animations, materials, bounds: computeBounds(doc)}));
     return;
   }
 

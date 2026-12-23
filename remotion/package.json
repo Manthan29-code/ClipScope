@@ -12,10 +12,12 @@
   "type": "commonjs",
   "dependencies": {
     "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@remotion/cli": "^4.0.551",
     "@remotion/three": "^4.0.551",
+    "draco3dgltf": "^1.5.9",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "remotion": "^4.0.551",
