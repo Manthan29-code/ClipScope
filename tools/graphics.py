@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import subprocess
+import uuid
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import config
@@ -69,15 +70,34 @@ def render_motion_graphic(template: str, props: dict, duration_sec: float, out_m
     out = paths.new_file(out_mp4)
     raw = out.with_name(out.stem + "_raw.mp4")
     pf = out.with_suffix(".props.json")
-    pf.write_text(json.dumps(payload), encoding="utf-8")
-    npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
-    r = subprocess.run([npx, "remotion", "render", "src/index.ts",
-                        comp_id, str(raw), f"--props={pf}"], cwd=REMOTION,
-                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
-    if r.returncode:
-        raise RuntimeError(r.stderr[-800:])
-    # add a silent track and normalize, so it can be joined with other clips
-    ffmpeg.run(["-i", raw, "-f", "lavfi", "-i", f"anullsrc=r={config.RATE}:cl=stereo",
-                "-map", "0:v", "-map", "1:a", "-vf", ffmpeg.FIT, "-t", duration_sec, *ffmpeg.ENC, out])
-    raw.unlink()
+    staged: list[Path] = []
+    try:
+        if blocks := payload.get("blocks"):
+            public = REMOTION / "public"
+            public.mkdir(exist_ok=True)
+            new_blocks = []
+            for b in blocks:
+                item = {**b}
+                if item.get("type") == "image" and (src_rel := item.get("src")):
+                    src = paths.safe(src_rel)
+                    dest = public / f"mg_{uuid.uuid4().hex[:8]}{src.suffix.lower()}"
+                    shutil.copy(src, dest)
+                    staged.append(dest)
+                    item["src"] = dest.name
+                new_blocks.append(item)
+            payload["blocks"] = new_blocks
+        pf.write_text(json.dumps(payload), encoding="utf-8")
+        npx = shutil.which("npx.cmd") or shutil.which("npx") or "npx"
+        r = subprocess.run([npx, "remotion", "render", "src/index.ts",
+                            comp_id, str(raw), f"--props={pf}"], cwd=REMOTION,
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
+        if r.returncode:
+            raise RuntimeError(r.stderr[-800:])
+        # add a silent track and normalize, so it can be joined with other clips
+        ffmpeg.run(["-i", raw, "-f", "lavfi", "-i", f"anullsrc=r={config.RATE}:cl=stereo",
+                    "-map", "0:v", "-map", "1:a", "-vf", ffmpeg.FIT, "-t", duration_sec, *ffmpeg.ENC, out])
+    finally:
+        for p in staged:
+            p.unlink(missing_ok=True)
+        raw.unlink(missing_ok=True)
     return {"path": paths.rel(out), "duration": duration_sec}

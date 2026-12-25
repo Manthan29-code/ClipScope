@@ -121,20 +121,20 @@ class SystemDesign(Scene):
             label = Text(n["label"], font_size=24)
             if label.width > 1.9:
                 label.scale_to_fit_width(1.9)
-            boxes[n["id"]] = VGroup(shape, label).move_to([2.8 * (n["col"] - mid), 1.6 - 1.9 * n["row"], 0])
+            boxes[n["id"]] = VGroup(shape, label).move_to([2.8 * (n["col"] - mid), 1.1 - 1.7 * n["row"], 0])
         for step in DATA["flow"]:
             for a, b in zip(step["path"], step["path"][1:]):
                 links.setdefault(frozenset((a, b)), Line(boxes[a].get_center(), boxes[b].get_center(),
-                                                         color=GREY, stroke_width=3).set_z_index(-1))
-        self.play(FadeIn(Text(DATA["title"], font_size=36).to_edge(UP)))
+                                                         color=GREY, stroke_width=3).set_z_index(-2))
+        self.play(FadeIn(Text(DATA["title"], font_size=34).to_edge(UP, buff=0.3)))
         self.play(*map(Create, links.values()), *[FadeIn(b, scale=0.8) for b in boxes.values()])
         caption = None
         for i, step in enumerate(DATA["flow"], 1):
-            new = Text(f"{i}. {step['label']}", font_size=30).to_edge(DOWN)
+            new = Text(f"{i}. {step['label']}", font_size=24, color=YELLOW).to_edge(UP, buff=0.85)
             self.play(FadeIn(new), *([FadeOut(caption)] if caption else []), run_time=0.4)
             caption = new
             path = step["path"]
-            packet = Dot(boxes[path[0]].get_center(), radius=0.16, color=RED).set_z_index(2)
+            packet = Dot(boxes[path[0]].get_center(), radius=0.14, color=RED).set_z_index(-1)
             self.add(packet)
             for b in path[1:]:
                 self.play(packet.animate.move_to(boxes[b].get_center()), run_time=0.8)

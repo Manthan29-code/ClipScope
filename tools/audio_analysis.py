@@ -5,22 +5,28 @@ from pathlib import Path
 from core import ffmpeg, paths
 
 MODELS = {"tiny", "base", "small", "medium", "large-v3"}
+_WHISPER_CACHE: dict = {}
 
 
-def transcribe_audio(media_path: str, model_size: str = "base") -> dict:
+def _get_whisper(model_size: str):
+    if model_size not in _WHISPER_CACHE:
+        from faster_whisper import WhisperModel
+        _WHISPER_CACHE[model_size] = WhisperModel(model_size, device="cpu", compute_type="int8")
+    return _WHISPER_CACHE[model_size]
+
+
+def transcribe_audio(media_path: str, model_size: str = "tiny") -> dict:
     """Transcribe speech from a video or audio file using faster-whisper."""
     if model_size not in MODELS:
         raise ValueError(f"model_size must be one of {sorted(MODELS)}")
     src = paths.safe(media_path)
     if not ffmpeg.probe(src)["has_audio"]:
         raise ValueError(f"No audio stream found in: {media_path}")
-    from faster_whisper import WhisperModel
 
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "audio.wav"
         ffmpeg.run(["-i", src, "-vn", "-ac", "1", "-ar", "16000", wav])
-        model = WhisperModel(model_size, device="cpu", compute_type="int8")
-        segs, info = model.transcribe(str(wav))
+        segs, info = _get_whisper(model_size).transcribe(str(wav), vad_filter=True, beam_size=1)
         segments = [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()}
                     for s in segs]
     return {

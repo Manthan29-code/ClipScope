@@ -34,3 +34,15 @@ def test_get_project_state():
     assert "s01" in state["scenes"]
     assert [f["path"] for f in state["out_files"]] == ["out/demo.mp4"]
     assert state["work_files"] == []
+
+
+def test_delete_clear_and_validate_timeline():
+    import pytest
+    timeline.update_scene("s01", {"video": "raw.mp4", "start": 0, "end": 2, "text": "Hello"})
+    timeline.update_scene("s02", {"video": "missing.mp4", "start": 0, "end": 2, "text": ""})
+    with pytest.raises(ValueError, match="s02"):
+        timeline.render_timeline("bad_run")
+
+    assert timeline.delete_scene("s02") == {"deleted": "s02", "existed": True}
+    assert timeline.delete_scene("s02") == {"deleted": "s02", "existed": False}
+    assert timeline.clear_timeline() == {"status": "cleared", "scenes": {}}

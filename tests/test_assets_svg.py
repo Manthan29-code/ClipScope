@@ -51,3 +51,12 @@ def test_save_edit_and_rename_svg():
 def test_save_svg_rejects_non_svg():
     with pytest.raises(ValueError):
         assets.save_svg("<div>not svg</div>", "bad.svg")
+
+
+def test_asset_subfolders():
+    r1 = assets.save_svg('<svg width="10" height="10"></svg>', "logo.svg", subfolder="svg")
+    assert r1["path"] == "assets/svg/logo.svg"
+    r2 = assets.save_svg('<svg width="10" height="10"></svg>', "auto_icon.svg", subfolder="auto")
+    assert r2["path"] == "assets/svg/auto_icon.svg"
+    with pytest.raises(ValueError):
+        assets.save_svg('<svg width="10" height="10"></svg>', "bad.svg", subfolder="../escape")

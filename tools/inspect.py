@@ -39,28 +39,31 @@ def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float
     return {"folder": paths.rel(out), "frames": len(list(out.glob("f_*.jpg")))}
 
 
-def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None = None) -> Image:
-    """One 4x4 grid of timestamped frames, to read a timeline cheaply."""
+def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None = None) -> dict:
+    """Save one 4x4 grid of timestamped frames to work/ and return its path (inspect with view_frame)."""
     src = paths.safe(video_path)
     end = end_sec or ffmpeg.probe(src)["duration"]
     step = (end - start_sec) / 16
     sheet = Pil.new("RGB", (1600, 900), "black")
     draw = ImageDraw.Draw(sheet)
+    count = 0
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(16):
             t, f = start_sec + step * (i + 0.5), Path(tmp) / f"{i}.jpg"
             _grab(src, t, f, 400)
             if not f.exists():
                 continue
+            count += 1
             im = Pil.open(f)
             im.thumbnail((400, 225))
             x, y = (i % 4) * 400, (i // 4) * 225
             sheet.paste(im, (x, y))
             draw.rectangle([x, y, x + 62, y + 18], fill="black")
             draw.text((x + 4, y + 3), f"{t:.1f}s", fill="yellow")
-    buf = io.BytesIO()
-    sheet.save(buf, "JPEG", quality=80)
-    return Image(data=buf.getvalue(), format="jpeg")
+    out = paths.safe(f"work/contact_{src.stem}.jpg", must_exist=False)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out, "JPEG", quality=85)
+    return {"path": paths.rel(out), "duration": round(end, 2), "frames": count}
 
 
 def view_frame(image_path: str) -> Image:

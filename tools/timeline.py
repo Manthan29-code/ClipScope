@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import uuid
 from core import ffmpeg, jobs, paths
@@ -15,6 +16,14 @@ def _load() -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"scenes": {}}
 
 
+def _save(data: dict) -> None:
+    p = paths.safe(FILE, must_exist=False)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(".tmp_timeline.json")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(tmp, p)
+
+
 def update_scene(scene_id: str, changes: dict) -> dict:
     """Add or change one scene. Scenes play in order of scene_id (s01, s02, ...)."""
     if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
@@ -22,8 +31,22 @@ def update_scene(scene_id: str, changes: dict) -> dict:
     data = _load()
     scene = data["scenes"].setdefault(scene_id, {})
     scene.update(changes)
-    paths.safe(FILE, must_exist=False).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    _save(data)
     return {scene_id: scene}
+
+
+def delete_scene(scene_id: str) -> dict:
+    """Remove a single scene from timeline.json."""
+    data = _load()
+    removed = data["scenes"].pop(scene_id, None)
+    _save(data)
+    return {"deleted": scene_id, "existed": removed is not None}
+
+
+def clear_timeline() -> dict:
+    """Remove all scenes from timeline.json so a new project starts clean."""
+    _save({"scenes": {}})
+    return {"status": "cleared", "scenes": {}}
 
 
 async def _voice_all(scenes: list[dict], work: str) -> list[dict]:
@@ -42,9 +65,21 @@ def build_with_tts(name: str, scenes: list[dict], work: str, bgm_path: str | Non
 
 def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -> dict:
     """Queue TTS + full video render in the background. Returns a job_id immediately."""
-    scenes = [s for _, s in sorted(_load()["scenes"].items())]
-    if not _NAME_RE.match(name) or len(scenes) < 1:
+    items = sorted(_load()["scenes"].items())
+    if not _NAME_RE.match(name) or len(items) < 1:
         raise ValueError("Give a valid name (letters, numbers, _ or -) and add scenes first")
+    bad = []
+    for sid, s in items:
+        if not str(s.get("text", "")).strip():
+            bad.append(f"{sid}: empty text")
+            continue
+        try:
+            paths.safe(str(s.get("video", "")))
+        except ValueError as e:
+            bad.append(f"{sid}: {e}")
+    if bad:
+        raise ValueError("Invalid scenes in timeline.json: " + "; ".join(bad))
+    scenes = [s for _, s in items]
     work = f"work/{name}_{uuid.uuid4().hex[:6]}"
     return {"job_id": jobs.start(build_with_tts, name, scenes, work, bgm_path, burn)}
 

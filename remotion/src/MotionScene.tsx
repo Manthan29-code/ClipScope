@@ -1,5 +1,5 @@
 import React from 'react';
-import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 
 export type Block =
   | {type: 'badge'; text: string; delaySec?: number}
@@ -9,6 +9,7 @@ export type Block =
   | {type: 'stat'; value: string | number; label: string; suffix?: string; delaySec?: number}
   | {type: 'code'; code: string; language?: string; highlightLine?: number; delaySec?: number}
   | {type: 'cta'; text: string; url?: string; delaySec?: number}
+  | {type: 'image'; src: string; width?: number; height?: number; delaySec?: number}
   | {type: 'split'; leftTitle: string; leftItems: string[]; rightTitle: string; rightItems: string[]; delaySec?: number};
 
 export type MotionSceneProps = {
@@ -138,6 +139,21 @@ export const MotionScene: React.FC<MotionSceneProps> = ({
                   </div>
                 ))}
               </div>
+            </Anim>
+          );
+        }
+        if (b.type === 'image' && b.src) {
+          return (
+            <Anim key={idx} delaySec={delay}>
+              <Img
+                src={staticFile(b.src)}
+                style={{
+                  maxWidth: b.width ?? 900,
+                  maxHeight: b.height ?? 520,
+                  objectFit: 'contain',
+                  borderRadius: 16,
+                }}
+              />
             </Anim>
           );
         }

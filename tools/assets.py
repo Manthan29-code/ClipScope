@@ -21,7 +21,24 @@ _SVG_EXTS = {".svg"}
 _FOLDERS = {"assets", "reference", "models"}
 _MAX_BYTES = 25 * 1024 * 1024
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_SUB = re.compile(r"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")
 _SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
+_EXT_SUB = {".png": "png", ".svg": "svg", ".jpg": "jpg", ".jpeg": "jpg", ".webp": "webp", ".glb": "glb", ".gltf": "glb"}
+
+
+def _resolve_dest(folder: str, safe_name: str, subfolder: str = "") -> Path:
+    if subfolder == "auto":
+        sub = _EXT_SUB.get(Path(safe_name).suffix.lower(), "other")
+    elif subfolder:
+        if ".." in subfolder or not _SAFE_SUB.match(subfolder):
+            raise ValueError("subfolder must use safe folder names like 'png', 'svg', or 'ui/cards'")
+        sub = subfolder
+    else:
+        sub = ""
+    rel_dir = f"{folder}/{sub}" if sub else folder
+    out = paths.safe(f"{rel_dir}/{safe_name}", must_exist=False)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def _index_path() -> Path:
@@ -94,14 +111,15 @@ def _check_public_url(url: str) -> None:
             raise ValueError(f"Blocked non-public IP address: {ip}")
 
 
-def fetch_asset(url: str, filename: str, folder: str = "assets", description: str = "") -> dict:
-    """Download an image (.png/.jpg/.webp/.svg) or .glb/.gltf model into workspace/<folder>/<filename>."""
+def fetch_asset(url: str, filename: str, folder: str = "assets", description: str = "",
+                subfolder: str = "") -> dict:
+    """Download an image (.png/.jpg/.webp/.svg) or .glb/.gltf model into workspace/<folder>/[subfolder/]<filename>.
+    Set subfolder='png', 'svg', 'glb', 'auto' (auto-sort by extension), or custom subfolder name."""
     if folder not in _FOLDERS:
         raise ValueError(f"folder must be one of {sorted(_FOLDERS)}")
     _check_public_url(url)
     safe_name = _safe_asset_name(filename, _IMAGE_EXTS | _MODEL_EXTS | _SVG_EXTS)
-    out = paths.safe(f"{folder}/{safe_name}", must_exist=False)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = _resolve_dest(folder, safe_name, subfolder)
 
     req = urllib.request.Request(url, headers={"User-Agent": "ClipScope/1.0"})
     with urllib.request.urlopen(req, timeout=20) as resp:
@@ -158,13 +176,12 @@ def fetch_asset(url: str, filename: str, folder: str = "assets", description: st
 
 
 def render_asset_png(html: str, filename: str, width: int = 1920, height: int = 1080,
-                     description: str = "") -> dict:
-    """Render self-contained HTML/CSS/SVG into a PNG at workspace/assets/<filename>."""
+                     description: str = "", subfolder: str = "") -> dict:
+    """Render self-contained HTML/CSS/SVG into a PNG at workspace/assets/[subfolder/]<filename>."""
     if not (256 <= width <= 3840 and 256 <= height <= 3840):
         raise ValueError("width and height must be between 256 and 3840")
     safe_name = _safe_asset_name(filename, {".png"})
-    out = paths.safe(f"assets/{safe_name}", must_exist=False)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = _resolve_dest("assets", safe_name, subfolder)
     tmp = out.with_name(f".tmp_{out.name}")
     node = shutil.which("node") or "node"
 
@@ -192,12 +209,11 @@ def render_asset_png(html: str, filename: str, width: int = 1920, height: int = 
     return {"path": rel_p, "width": width, "height": height}
 
 
-def save_svg(svg: str, filename: str, description: str = "") -> dict:
-    """Create or overwrite a sanitized .svg file in workspace/assets/<filename>."""
+def save_svg(svg: str, filename: str, description: str = "", subfolder: str = "") -> dict:
+    """Create or overwrite a sanitized .svg file in workspace/assets/[subfolder/]<filename>."""
     safe_name = _safe_asset_name(filename, _SVG_EXTS)
     clean = _sanitize_svg(svg)
-    out = paths.safe(f"assets/{safe_name}", must_exist=False)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = _resolve_dest("assets", safe_name, subfolder)
     tmp = out.with_name(f".tmp_{out.name}")
     try:
         tmp.write_text(clean, encoding="utf-8")
@@ -211,7 +227,7 @@ def save_svg(svg: str, filename: str, description: str = "") -> dict:
 
 
 def edit_svg(svg_path: str, replacements: dict[str, str], out_filename: str | None = None,
-             description: str = "") -> dict:
+             description: str = "", subfolder: str = "") -> dict:
     """Edit an existing .svg by applying text/color/attribute replacements."""
     src = paths.safe(svg_path)
     if src.suffix.lower() != ".svg":
@@ -223,8 +239,7 @@ def edit_svg(svg_path: str, replacements: dict[str, str], out_filename: str | No
 
     if out_filename:
         safe_name = _safe_asset_name(out_filename, _SVG_EXTS)
-        out = paths.safe(f"assets/{safe_name}", must_exist=False)
-        out.parent.mkdir(parents=True, exist_ok=True)
+        out = _resolve_dest("assets", safe_name, subfolder)
     else:
         out = src
 
