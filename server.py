@@ -6,7 +6,15 @@ from tools import inspect, edit, voice, subtitles, graphics, timeline, animation
 
 for d in ("raw", "work", "out", "assets", "assets/png", "assets/svg", "assets/jpg", "assets/webp", "assets/glb", "models", "reference"):
     (config.ROOT / d).mkdir(parents=True, exist_ok=True)
-mcp = FastMCP("ClipScope", mask_error_details=False)
+INSTRUCTIONS = (
+    "ClipScope local video studio. Key routing: "
+    "Use get_project_state() first to inspect timeline.json, jobs, and assets_index. "
+    "Use manage_asset(action='render_png'|'save_svg'|'edit_svg'|'rename') for HTML/SVG/asset creation and edits. "
+    "Use render_scene(engine='remotion'|'manim'|'3d') for motion graphics, diagrams, and 3D scenes. "
+    "Use apply_overlay for both PNG overlays and burning .srt subtitles. "
+    "Use update_scene(..., delete=True|clear=True) to manage timeline.json."
+)
+mcp = FastMCP("ClipScope", instructions=INSTRUCTIONS, mask_error_details=False)
 
 TOOLS = [
     inspect.list_media, inspect.get_media_info, inspect.extract_frames,
