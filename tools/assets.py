@@ -45,7 +45,7 @@ def _index_path() -> Path:
     return paths.safe("assets_index.json", must_exist=False)
 
 
-def get_assets_index() -> dict:
+def _load_index_raw() -> dict:
     p = _index_path()
     if not p.exists():
         return {}
@@ -53,6 +53,29 @@ def get_assets_index() -> dict:
         return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return {}
+
+
+def get_assets_index() -> dict:
+    data = _load_index_raw()
+    if not data:
+        return {}
+    changed = False
+    synced = {}
+    for rel_p, entry in data.items():
+        fp = paths.safe(rel_p, must_exist=False)
+        if fp.exists():
+            synced[rel_p] = entry
+            continue
+        sub = _EXT_SUB.get(fp.suffix.lower())
+        alt = paths.safe(f"assets/{sub}/{fp.name}", must_exist=False) if sub else None
+        if alt and alt.exists():
+            new_rel = paths.rel(alt)
+            entry["path"] = new_rel
+            synced[new_rel] = entry
+        changed = True
+    if changed:
+        _save_index(synced)
+    return synced
 
 
 def _save_index(data: dict) -> None:
@@ -269,7 +292,7 @@ def rename_asset(old_path: str, new_filename: str) -> dict:
     os.replace(src, dst)
     new_rel = paths.rel(dst)
 
-    data = get_assets_index()
+    data = _load_index_raw()
     if old_rel in data:
         entry = data.pop(old_rel)
         entry["path"] = new_rel
