@@ -32,7 +32,7 @@ Gemini acts as the **director** (deciding cuts, pacing, scripts, and visuals), w
 | **Motion Graphics (Remotion)** | `render_motion_graphic` | Renders 8 preset templates (`Intro`, `Outro`, `FeatureCard`, `BulletList`, `StatCounter`, `SplitCompare`, `CodeBlock`, `CallToAction`) or falls back to the general JSON-driven `MotionScene` engine. |
 | **Algorithm & System Diagrams (Manim)** | `render_manim_animation` | Animates `BubbleSort`, `BinaryTree`, `GraphBFS`, `Flowchart`, and `SystemDesign` (packet-flow architecture diagrams) with plain text—no LaTeX required. |
 | **3D Device Mockups & Scenes** | `render_3d_showcase`, `render_3d_scene` | Renders `PhoneRotate`, `FloatingScreen`, `GlbShowcase`, `LaptopShowcase`, `ServerRack3D`, `FloatingCards3D`, and prompt-driven `Custom3D` using Three.js. |
-| **Asset Ingestion & `.glb` Tools** | `fetch_asset`, `render_asset_png`, `inspect_glb`, `edit_glb` | Downloads images/3D models into `assets/`, `reference/`, or `models/` (with SSRF checks), renders HTML/SVG to PNG, and inspects/edits `.glb` models. |
+| **Asset Ingestion, SVG & `.glb` Tools** | `fetch_asset`, `render_asset_png`, `save_svg`, `edit_svg`, `rename_asset`, `inspect_glb`, `edit_glb` | Downloads images/SVGs/3D models (with SSRF checks), creates/edits/renames SVGs, renders HTML/SVG to PNG, persists asset descriptions in `assets_index.json`, and inspects/edits `.glb` models. |
 
 ---
 

@@ -23,7 +23,9 @@ TOOLS = [
     animation.render_manim_animation,                                            # Part 7
     animation.render_3d_showcase,                                                # Part 8
     audio_analysis.transcribe_audio, audio_analysis.analyze_audio_pace,          # Part 9
-    assets.fetch_asset, assets.render_asset_png, animation.render_3d_scene,      # Part 12
+    assets.fetch_asset, assets.render_asset_png,
+    assets.save_svg, assets.edit_svg, assets.rename_asset,                       # SVG & Asset Memory
+    animation.render_3d_scene,                                                   # Part 12
     glb.inspect_glb, glb.edit_glb,                                               # Part 13
 ]
 for fn in TOOLS:

@@ -3,7 +3,7 @@ import json
 import re
 import uuid
 from core import ffmpeg, jobs, paths
-from tools import edit, voice, subtitles, graphics
+from tools import edit, voice, subtitles, graphics, assets
 
 FILE, TRANS = "timeline.json", 0.5
 KEYS = {"video", "start", "end", "text", "voice", "rate", "zoom", "overlay"}
@@ -105,10 +105,11 @@ def _list_nonzero(folder: str) -> list[dict]:
 
 
 def get_project_state() -> dict:
-    """Return saved timeline.json scenes, recent background jobs, and valid work/out files."""
+    """Return saved timeline.json scenes, recent background jobs, remembered assets, and valid work/out files."""
     return {
         "scenes": _load().get("scenes", {}),
         "jobs": jobs.recent(10),
+        "assets_index": assets.get_assets_index(),
         "work_files": _list_nonzero("work"),
         "out_files": _list_nonzero("out"),
     }

@@ -6,7 +6,7 @@ from fastmcp.utilities.types import Image
 import config
 from core import ffmpeg, paths
 
-MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg", ".webp", ".glb", ".gltf"}
+MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".glb", ".gltf"}
 
 
 def list_media(directory: str = ".") -> list[dict]:

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from core import paths
+from tools import assets
 
 REMOTION = Path(__file__).resolve().parents[1] / "remotion"
 _SAFE_GLB = re.compile(r"^[A-Za-z0-9._-]+\.glb$")
@@ -65,4 +66,6 @@ def edit_glb(glb_path: str, out_name: str, scale: float = 1.0, rotation: list[fl
     finally:
         opts_path.unlink(missing_ok=True)
 
-    return {"path": paths.rel(out), "mb": round(out.stat().st_size / 1e6, 2)}
+    rel_p = paths.rel(out)
+    assets._record_asset(rel_p, "glb", f"Edited from {glb_path}")
+    return {"path": rel_p, "mb": round(out.stat().st_size / 1e6, 2)}
