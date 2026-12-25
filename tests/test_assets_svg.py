@@ -60,3 +60,16 @@ def test_asset_subfolders():
     assert r2["path"] == "assets/svg/auto_icon.svg"
     with pytest.raises(ValueError):
         assets.save_svg('<svg width="10" height="10"></svg>', "bad.svg", subfolder="../escape")
+
+
+def test_view_frame_svg_and_concurrent_index():
+    from concurrent.futures import ThreadPoolExecutor
+    assets.save_svg('<svg width="100" height="100"><circle cx="50" cy="50" r="40" fill="#22d3ee"/></svg>', "prev.svg")
+    img = inspect.view_frame("assets/svg/prev.svg")
+    assert img.data
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(assets._record_asset, f"assets/png/p{i}.png", "image", f"item {i}") for i in range(8)]
+        for f in futs:
+            f.result()
+    assert len(assets._load_index_raw()) >= 8

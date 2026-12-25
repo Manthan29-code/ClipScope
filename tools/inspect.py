@@ -1,10 +1,14 @@
 import io
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from PIL import Image as Pil, ImageDraw
 from fastmcp.utilities.types import Image
 import config
 from core import ffmpeg, paths
+
+REMOTION = Path(__file__).resolve().parents[1] / "remotion"
 
 MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".glb", ".gltf"}
 
@@ -67,8 +71,27 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
 
 
 def view_frame(image_path: str) -> Image:
-    """Show one image (resized to 1280px wide) to the model."""
-    im = Pil.open(paths.safe(image_path)).convert("RGB")
+    """Show one image (png/jpg/webp/svg, resized to 1280px wide) to the model."""
+    src = paths.safe(image_path)
+    if src.suffix.lower() == ".svg":
+        svg_text = src.read_text(encoding="utf-8", errors="replace")
+        html = (
+            "<!doctype html><html><body style='margin:0;width:1280px;height:720px;"
+            "background:#0f121c;display:flex;align-items:center;justify-content:center;'>"
+            f"{svg_text}</body></html>"
+        )
+        node = shutil.which("node") or "node"
+        with tempfile.TemporaryDirectory() as tmp:
+            hp, pp = Path(tmp) / "v.html", Path(tmp) / "v.png"
+            hp.write_text(html, encoding="utf-8")
+            r = subprocess.run(
+                [node, str(REMOTION / "render_html.js"), str(hp), str(pp), "1280", "720"],
+                cwd=REMOTION, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30,
+            )
+            if r.returncode or not pp.exists():
+                raise RuntimeError(r.stderr[-400:] or "Failed to preview SVG")
+            return Image(data=pp.read_bytes(), format="png")
+    im = Pil.open(src).convert("RGB")
     im.thumbnail((1280, 1280))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=80)

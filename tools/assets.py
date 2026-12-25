@@ -6,9 +6,11 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from io import BytesIO
 from pathlib import Path
 from PIL import Image
@@ -24,6 +26,7 @@ _SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 _SAFE_SUB = re.compile(r"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")
 _SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
 _EXT_SUB = {".png": "png", ".svg": "svg", ".jpg": "jpg", ".jpeg": "jpg", ".webp": "webp", ".glb": "glb", ".gltf": "glb"}
+_INDEX_LOCK = threading.Lock()
 
 
 def _resolve_dest(folder: str, safe_name: str, subfolder: str = "") -> Path:
@@ -55,51 +58,61 @@ def _load_index_raw() -> dict:
         return {}
 
 
-def get_assets_index() -> dict:
-    data = _load_index_raw()
-    if not data:
-        return {}
-    changed = False
-    synced = {}
-    for rel_p, entry in data.items():
-        fp = paths.safe(rel_p, must_exist=False)
-        if fp.exists():
-            synced[rel_p] = entry
-            continue
-        sub = _EXT_SUB.get(fp.suffix.lower())
-        alt = paths.safe(f"assets/{sub}/{fp.name}", must_exist=False) if sub else None
-        if alt and alt.exists():
-            new_rel = paths.rel(alt)
-            entry["path"] = new_rel
-            synced[new_rel] = entry
-        changed = True
-    if changed:
-        _save_index(synced)
-    return synced
-
-
 def _save_index(data: dict) -> None:
     p = _index_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(".tmp_assets_index.json")
+    tmp = p.with_name(f".tmp_{uuid.uuid4().hex[:6]}_assets_index.json")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+    for attempt in range(5):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if attempt == 4:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
+
+
+def get_assets_index() -> dict:
+    with _INDEX_LOCK:
+        data = _load_index_raw()
+        if not data:
+            return {}
+        changed = False
+        synced = {}
+        for rel_p, entry in data.items():
+            fp = paths.safe(rel_p, must_exist=False)
+            if fp.exists():
+                synced[rel_p] = entry
+                continue
+            sub = _EXT_SUB.get(fp.suffix.lower())
+            alt = paths.safe(f"assets/{sub}/{fp.name}", must_exist=False) if sub else None
+            if alt and alt.exists():
+                new_rel = paths.rel(alt)
+                entry["path"] = new_rel
+                synced[new_rel] = entry
+            changed = True
+        if changed:
+            _save_index(synced)
+        return synced
 
 
 def _record_asset(rel_path: str, kind: str, description: str = "", source_url: str = "") -> None:
-    data = get_assets_index()
-    entry = data.get(rel_path, {})
-    entry.update({
-        "path": rel_path,
-        "type": kind,
-        "updated_at": round(time.time(), 2),
-    })
-    if description:
-        entry["description"] = description
-    if source_url:
-        entry["source_url"] = source_url
-    data[rel_path] = entry
-    _save_index(data)
+    with _INDEX_LOCK:
+        data = _load_index_raw()
+        entry = data.get(rel_path, {})
+        entry.update({
+            "path": rel_path,
+            "type": kind,
+            "updated_at": round(time.time(), 2),
+        })
+        if description:
+            entry["description"] = description
+        if source_url:
+            entry["source_url"] = source_url
+        data[rel_path] = entry
+        _save_index(data)
 
 
 def _safe_asset_name(filename: str, allowed_exts: set[str]) -> str:
@@ -302,13 +315,14 @@ def rename_asset(old_path: str, new_filename: str) -> dict:
     os.replace(src, dst)
     new_rel = paths.rel(dst)
 
-    data = _load_index_raw()
-    if old_rel in data:
-        entry = data.pop(old_rel)
-        entry["path"] = new_rel
-        entry["updated_at"] = round(time.time(), 2)
-        data[new_rel] = entry
-        _save_index(data)
+    with _INDEX_LOCK:
+        data = _load_index_raw()
+        if old_rel in data:
+            entry = data.pop(old_rel)
+            entry["path"] = new_rel
+            entry["updated_at"] = round(time.time(), 2)
+            data[new_rel] = entry
+            _save_index(data)
     return {"old_path": old_rel, "path": new_rel}
 
 
