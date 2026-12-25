@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import config
 from core import ffmpeg, paths
+from tools import subtitles as _subtitles
 
 
 def _font(size: int):
@@ -31,11 +32,14 @@ def create_overlay_png(title: str, out_png: str, subtitle: str = "", badge_text:
     return {"path": paths.rel(out)}
 
 
-def apply_overlay(video_path: str, overlay_png: str, out_mp4: str,
+def apply_overlay(video_path: str, overlay_path: str, out_mp4: str,
                   start_sec: float = 0, end_sec: float = 9999) -> dict:
-    """Show a transparent PNG on the video between two times."""
-    v, png, out = paths.safe(video_path), paths.safe(overlay_png), paths.new_file(out_mp4)
-    ffmpeg.run(["-i", v, "-i", png, "-filter_complex",
+    """Apply a transparent PNG overlay (between start_sec and end_sec) or burn an .srt subtitle file."""
+    src = paths.safe(overlay_path)
+    if src.suffix.lower() == ".srt":
+        return _subtitles.burn_subtitles(video_path, overlay_path, out_mp4)
+    v, out = paths.safe(video_path), paths.new_file(out_mp4)
+    ffmpeg.run(["-i", v, "-i", src, "-filter_complex",
                 f"[0:v][1:v]overlay=0:0:enable='between(t,{start_sec},{end_sec})'[o]",
                 "-map", "[o]", "-map", "0:a?", *ffmpeg.ENC, out])
     return {"path": paths.rel(out)}

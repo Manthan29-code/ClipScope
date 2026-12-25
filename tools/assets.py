@@ -134,15 +134,25 @@ def _check_public_url(url: str) -> None:
             raise ValueError(f"Blocked non-public IP address: {ip}")
 
 
+def _split_sub_and_name(filename: str, subfolder: str, allowed_exts: set[str]) -> tuple[str, str]:
+    p = Path(filename)
+    if len(p.parts) == 2 and not subfolder or subfolder == "auto":
+        if len(p.parts) == 2 and p.parts[0] not in {".", ".."}:
+            subfolder = p.parts[0]
+            filename = p.parts[1]
+    safe_name = _safe_asset_name(filename, allowed_exts)
+    return safe_name, subfolder
+
+
 def fetch_asset(url: str, filename: str, folder: str = "assets", description: str = "",
-                subfolder: str = "") -> dict:
+                subfolder: str = "auto") -> dict:
     """Download an image (.png/.jpg/.webp/.svg) or .glb/.gltf model into workspace/<folder>/[subfolder/]<filename>.
-    Set subfolder='png', 'svg', 'glb', 'auto' (auto-sort by extension), or custom subfolder name."""
+    Defaults to subfolder='auto' (auto-sorts into png/, svg/, jpg/, webp/, glb/). Pass subfolder='' for root."""
     if folder not in _FOLDERS:
         raise ValueError(f"folder must be one of {sorted(_FOLDERS)}")
     _check_public_url(url)
-    safe_name = _safe_asset_name(filename, _IMAGE_EXTS | _MODEL_EXTS | _SVG_EXTS)
-    out = _resolve_dest(folder, safe_name, subfolder)
+    safe_name, sub = _split_sub_and_name(filename, subfolder, _IMAGE_EXTS | _MODEL_EXTS | _SVG_EXTS)
+    out = _resolve_dest(folder, safe_name, sub)
 
     req = urllib.request.Request(url, headers={"User-Agent": "ClipScope/1.0"})
     with urllib.request.urlopen(req, timeout=20) as resp:
@@ -199,12 +209,12 @@ def fetch_asset(url: str, filename: str, folder: str = "assets", description: st
 
 
 def render_asset_png(html: str, filename: str, width: int = 1920, height: int = 1080,
-                     description: str = "", subfolder: str = "") -> dict:
+                     description: str = "", subfolder: str = "auto") -> dict:
     """Render self-contained HTML/CSS/SVG into a PNG at workspace/assets/[subfolder/]<filename>."""
     if not (256 <= width <= 3840 and 256 <= height <= 3840):
         raise ValueError("width and height must be between 256 and 3840")
-    safe_name = _safe_asset_name(filename, {".png"})
-    out = _resolve_dest("assets", safe_name, subfolder)
+    safe_name, sub = _split_sub_and_name(filename, subfolder, {".png"})
+    out = _resolve_dest("assets", safe_name, sub)
     tmp = out.with_name(f".tmp_{out.name}")
     node = shutil.which("node") or "node"
 
@@ -232,11 +242,11 @@ def render_asset_png(html: str, filename: str, width: int = 1920, height: int = 
     return {"path": rel_p, "width": width, "height": height}
 
 
-def save_svg(svg: str, filename: str, description: str = "", subfolder: str = "") -> dict:
+def save_svg(svg: str, filename: str, description: str = "", subfolder: str = "auto") -> dict:
     """Create or overwrite a sanitized .svg file in workspace/assets/[subfolder/]<filename>."""
-    safe_name = _safe_asset_name(filename, _SVG_EXTS)
+    safe_name, sub = _split_sub_and_name(filename, subfolder, _SVG_EXTS)
     clean = _sanitize_svg(svg)
-    out = _resolve_dest("assets", safe_name, subfolder)
+    out = _resolve_dest("assets", safe_name, sub)
     tmp = out.with_name(f".tmp_{out.name}")
     try:
         tmp.write_text(clean, encoding="utf-8")
@@ -250,7 +260,7 @@ def save_svg(svg: str, filename: str, description: str = "", subfolder: str = ""
 
 
 def edit_svg(svg_path: str, replacements: dict[str, str], out_filename: str | None = None,
-             description: str = "", subfolder: str = "") -> dict:
+             description: str = "", subfolder: str = "auto") -> dict:
     """Edit an existing .svg by applying text/color/attribute replacements."""
     src = paths.safe(svg_path)
     if src.suffix.lower() != ".svg":
@@ -261,8 +271,8 @@ def edit_svg(svg_path: str, replacements: dict[str, str], out_filename: str | No
     clean = _sanitize_svg(text)
 
     if out_filename:
-        safe_name = _safe_asset_name(out_filename, _SVG_EXTS)
-        out = _resolve_dest("assets", safe_name, subfolder)
+        safe_name, sub = _split_sub_and_name(out_filename, subfolder, _SVG_EXTS)
+        out = _resolve_dest("assets", safe_name, sub)
     else:
         out = src
 
@@ -300,3 +310,26 @@ def rename_asset(old_path: str, new_filename: str) -> dict:
         data[new_rel] = entry
         _save_index(data)
     return {"old_path": old_rel, "path": new_rel}
+
+
+def manage_asset(action: str, target: str, content: str = "", replacements: dict[str, str] | None = None,
+                 out_filename: str | None = None, width: int = 1920, height: int = 1080,
+                 description: str = "", subfolder: str = "auto") -> dict:
+    """Create, edit, or rename assets in workspace/assets/.
+    - action='render_png': render HTML/CSS/SVG `content` to PNG `target` (e.g. 'dash.png').
+    - action='save_svg': save sanitized SVG `content` to `target` (e.g. 'logo.svg').
+    - action='edit_svg': apply `replacements` to existing SVG `target`.
+    - action='rename': rename `target` path to `out_filename`."""
+    if action == "render_png":
+        return render_asset_png(content, target, width=width, height=height,
+                                description=description, subfolder=subfolder)
+    if action == "save_svg":
+        return save_svg(content, target, description=description, subfolder=subfolder)
+    if action == "edit_svg":
+        return edit_svg(target, replacements or {}, out_filename=out_filename,
+                        description=description, subfolder=subfolder)
+    if action == "rename":
+        if not out_filename:
+            raise ValueError("out_filename is required when action='rename'")
+        return rename_asset(target, out_filename)
+    raise ValueError("action must be 'render_png', 'save_svg', 'edit_svg', or 'rename'")

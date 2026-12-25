@@ -215,3 +215,22 @@ def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: st
         if s := o.get("screenshot"):
             paths.safe(s)
     return {"job_id": jobs.start(build_3d_scene, template, props, duration_sec, paths.new_file(out_mp4))}
+
+
+def render_scene(engine: str, template: str, props: dict, out_mp4: str,
+                 duration_sec: float = 4.0, quality: str = "medium") -> dict:
+    """Unified scene renderer.
+    - engine='remotion': 2D presets (Intro, Outro, FeatureCard, BulletList, StatCounter, SplitCompare, CodeBlock, CallToAction) or MotionScene.
+    - engine='manim': BubbleSort, BinaryTree, GraphBFS, Flowchart, SystemDesign (returns job_id).
+    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, Custom3D (returns job_id)."""
+    if engine == "remotion":
+        from tools import graphics
+        return graphics.render_motion_graphic(template, props, duration_sec, out_mp4)
+    if engine == "manim":
+        return render_manim_animation(template, props, out_mp4, quality=quality)
+    if engine == "3d":
+        if template in SHOWCASES:
+            shot = props.get("screenshot", "")
+            return render_3d_showcase(template, shot, duration_sec, out_mp4)
+        return render_3d_scene(template, props, duration_sec, out_mp4)
+    raise ValueError("engine must be 'remotion', 'manim', or '3d'")

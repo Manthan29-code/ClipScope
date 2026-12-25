@@ -8,25 +8,20 @@ for d in ("raw", "work", "out", "assets", "assets/png", "assets/svg", "assets/jp
     (config.ROOT / d).mkdir(parents=True, exist_ok=True)
 mcp = FastMCP("ClipScope", mask_error_details=False)
 
-# Add each part's tools here as you finish it
 TOOLS = [
     inspect.list_media, inspect.get_media_info, inspect.extract_frames,
-    inspect.contact_sheet, inspect.view_frame,                                   # Part 1
+    inspect.contact_sheet, inspect.view_frame,                                   # Inspection (5)
+    audio_analysis.analyze_audio,                                                # Audio Analysis (1)
     edit.trim_and_speed_clip, edit.zoom_focus,
-    edit.concat_with_transitions, edit.mux_final_video,                          # Part 2
-    voice.list_tts_voices, voice.generate_tts, voice.mix_audio_timeline,         # Part 3
-    subtitles.generate_subtitles, subtitles.burn_subtitles,
-    graphics.create_overlay_png, graphics.apply_overlay,                         # Part 4
-    timeline.update_scene, timeline.delete_scene, timeline.clear_timeline,
-    timeline.render_timeline, timeline.get_job_status, timeline.get_project_state,  # Part 5
-    graphics.render_motion_graphic,                                              # Part 6
-    animation.render_manim_animation,                                            # Part 7
-    animation.render_3d_showcase,                                                # Part 8
-    audio_analysis.transcribe_audio, audio_analysis.analyze_audio_pace,          # Part 9
-    assets.fetch_asset, assets.render_asset_png,
-    assets.save_svg, assets.edit_svg, assets.rename_asset,                       # SVG & Asset Memory
-    animation.render_3d_scene,                                                   # Part 12
-    glb.inspect_glb, glb.edit_glb,                                               # Part 13
+    edit.concat_with_transitions, edit.mux_final_video,                          # Editing (4)
+    voice.list_tts_voices, voice.generate_tts, voice.mix_audio_timeline,         # Voice (3)
+    subtitles.generate_subtitles, graphics.create_overlay_png,
+    graphics.apply_overlay,                                                      # Subtitles & Overlays (3)
+    timeline.update_scene, timeline.render_timeline,
+    timeline.get_job_status, timeline.get_project_state,                         # Timeline (4)
+    animation.render_scene,                                                      # Motion, Manim & 3D (1)
+    glb.glb_tool,                                                                # GLB Inspect & Edit (1)
+    assets.fetch_asset, assets.manage_asset,                                     # Assets & SVG (2)
 ]
 for fn in TOOLS:
     mcp.tool(fn)

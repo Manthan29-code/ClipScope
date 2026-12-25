@@ -19,33 +19,33 @@ def test_fetch_svg_sanitizes_and_records():
          patch("urllib.request.urlopen", return_value=FakeResp()):
         res = assets.fetch_asset("https://example.com/icon.svg", "indigo_circle.svg", description="Indigo circle icon")
 
-    assert res["path"] == "assets/indigo_circle.svg"
-    saved = (config.ROOT / "assets" / "indigo_circle.svg").read_text(encoding="utf-8")
+    assert res["path"] == "assets/svg/indigo_circle.svg"
+    saved = (config.ROOT / "assets" / "svg" / "indigo_circle.svg").read_text(encoding="utf-8")
     assert "<script" not in saved.lower()
     assert "#6366f1" in saved
-    assert any(m["path"] == "assets/indigo_circle.svg" for m in inspect.list_media("assets"))
+    assert any(m["path"] == "assets/svg/indigo_circle.svg" for m in inspect.list_media("assets"))
 
     state = timeline.get_project_state()
-    assert state["assets_index"]["assets/indigo_circle.svg"]["description"] == "Indigo circle icon"
+    assert state["assets_index"]["assets/svg/indigo_circle.svg"]["description"] == "Indigo circle icon"
 
 
 def test_save_edit_and_rename_svg():
     res = assets.save_svg('<svg width="100" height="100"><rect fill="#000000" width="100" height="100"/></svg>',
                           "box.svg", description="Black box")
-    assert res["path"] == "assets/box.svg"
+    assert res["path"] == "assets/svg/box.svg"
 
-    edited = assets.edit_svg("assets/box.svg", {"#000000": "#38bdf8"}, description="Cyan box")
-    assert edited["path"] == "assets/box.svg"
-    assert "#38bdf8" in (config.ROOT / "assets" / "box.svg").read_text(encoding="utf-8")
+    edited = assets.edit_svg("assets/svg/box.svg", {"#000000": "#38bdf8"}, description="Cyan box")
+    assert edited["path"] == "assets/svg/box.svg"
+    assert "#38bdf8" in (config.ROOT / "assets" / "svg" / "box.svg").read_text(encoding="utf-8")
 
-    renamed = assets.rename_asset("assets/box.svg", "cyan_box.svg")
-    assert renamed == {"old_path": "assets/box.svg", "path": "assets/cyan_box.svg"}
-    assert not (config.ROOT / "assets" / "box.svg").exists()
-    assert (config.ROOT / "assets" / "cyan_box.svg").exists()
+    renamed = assets.rename_asset("assets/svg/box.svg", "cyan_box.svg")
+    assert renamed == {"old_path": "assets/svg/box.svg", "path": "assets/svg/cyan_box.svg"}
+    assert not (config.ROOT / "assets" / "svg" / "box.svg").exists()
+    assert (config.ROOT / "assets" / "svg" / "cyan_box.svg").exists()
 
     idx = assets.get_assets_index()
-    assert "assets/box.svg" not in idx
-    assert idx["assets/cyan_box.svg"]["description"] == "Cyan box"
+    assert "assets/svg/box.svg" not in idx
+    assert idx["assets/svg/cyan_box.svg"]["description"] == "Cyan box"
 
 
 def test_save_svg_rejects_non_svg():

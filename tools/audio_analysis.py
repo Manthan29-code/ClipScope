@@ -62,3 +62,12 @@ def analyze_audio_pace(media_path: str) -> dict:
     silent_sec = sum(s["end"] - s["start"] for s in silences)
     speech_ratio = round(max(0.0, 1.0 - silent_sec / dur), 2) if dur > 0 else 0.0
     return {"duration": dur, "has_audio": True, "silences": silences, "speech_ratio": speech_ratio}
+
+
+def analyze_audio(media_path: str, transcribe: bool = True, model_size: str = "tiny") -> dict:
+    """Analyze audio pace (silences, speech_ratio) and optionally transcribe speech with faster-whisper."""
+    res = analyze_audio_pace(media_path)
+    if transcribe and res.get("has_audio"):
+        tr = transcribe_audio(media_path, model_size=model_size)
+        res.update({"language": tr["language"], "text": tr["text"], "segments": tr["segments"]})
+    return res

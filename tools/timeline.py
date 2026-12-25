@@ -24,8 +24,16 @@ def _save(data: dict) -> None:
     os.replace(tmp, p)
 
 
-def update_scene(scene_id: str, changes: dict) -> dict:
-    """Add or change one scene. Scenes play in order of scene_id (s01, s02, ...)."""
+def update_scene(scene_id: str = "", changes: dict | None = None,
+                 delete: bool = False, clear: bool = False) -> dict:
+    """Add/update a scene, delete one (delete=True), or clear all scenes (clear=True) in timeline.json."""
+    if clear:
+        return clear_timeline()
+    if delete:
+        if not scene_id:
+            raise ValueError("scene_id is required when delete=True")
+        return delete_scene(scene_id)
+    changes = changes or {}
     if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
         raise ValueError(f"scene_id must be alphanumeric/_/-; allowed keys: {sorted(KEYS)}")
     data = _load()

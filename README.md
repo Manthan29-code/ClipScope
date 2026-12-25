@@ -23,16 +23,15 @@ Gemini acts as the **director** (deciding cuts, pacing, scripts, and visuals), w
 
 | Capability | Tools | What It Delivers |
 |---|---|---|
-| **Vision & Inspection** | `list_media`, `get_media_info`, `extract_frames`, `contact_sheet`, `view_frame` | Lets Gemini *see* your raw clips and reference videos via 4×4 timestamped contact sheets and resized frames. |
-| **Reference Audio Analysis** | `transcribe_audio`, `analyze_audio_pace` | Locally transcribes speech (`faster-whisper`) and detects pauses/speech ratio so Gemini can match a reference video's script and pacing. |
+| **Vision & Inspection** | `list_media`, `get_media_info`, `extract_frames`, `contact_sheet`, `view_frame` | Lets Gemini *see* your raw clips and reference videos via 4×4 timestamped contact sheets (`work/`) and resized frames. |
+| **Reference Audio Analysis** | `analyze_audio` | Measures silence gaps and `speech_ratio`, and locally transcribes speech (`faster-whisper` `tiny` default) in one call. |
 | **Video Editing** | `trim_and_speed_clip`, `zoom_focus`, `concat_with_transitions`, `mux_final_video` | Cuts, speed-ramps (`0.5x`–`8x`), eases smooth zooms, joins clips with crossfades, and normalizes everything to `1920x1080 @ 30fps`. |
 | **Voice & Audio Mixing** | `list_tts_voices`, `generate_tts`, `mix_audio_timeline` | Generates `edge-tts` neural voiceovers with word-level timestamps (`.words.json`) and sidechain-ducks background music under speech. |
-| **Subtitles & Overlays** | `generate_subtitles`, `burn_subtitles`, `create_overlay_png`, `apply_overlay` | Builds synced `.srt` subtitles from word timings, burns them in, and composites transparent lower-third banners. |
-| **Auto Voice-Synced Timeline** | `update_scene`, `render_timeline`, `get_job_status` | Voices every scene first, fits clip speeds (`0.75x`–`1.5x`) to narration, applies per-scene `zoom` and `overlay`, burns subtitles, and renders in the background. |
-| **Motion Graphics (Remotion)** | `render_motion_graphic` | Renders 8 preset templates (`Intro`, `Outro`, `FeatureCard`, `BulletList`, `StatCounter`, `SplitCompare`, `CodeBlock`, `CallToAction`) or falls back to the general JSON-driven `MotionScene` engine. |
-| **Algorithm & System Diagrams (Manim)** | `render_manim_animation` | Animates `BubbleSort`, `BinaryTree`, `GraphBFS`, `Flowchart`, and `SystemDesign` (packet-flow architecture diagrams) with plain text—no LaTeX required. |
-| **3D Device Mockups & Scenes** | `render_3d_showcase`, `render_3d_scene` | Renders `PhoneRotate`, `FloatingScreen`, `GlbShowcase`, `LaptopShowcase`, `ServerRack3D`, `FloatingCards3D`, and prompt-driven `Custom3D` using Three.js. |
-| **Asset Ingestion, SVG & `.glb` Tools** | `fetch_asset`, `render_asset_png`, `save_svg`, `edit_svg`, `rename_asset`, `inspect_glb`, `edit_glb` | Downloads images/SVGs/3D models (with SSRF checks), creates/edits/renames SVGs, renders HTML/SVG to PNG, persists asset descriptions in `assets_index.json`, and inspects/edits `.glb` models. |
+| **Subtitles & Overlays** | `generate_subtitles`, `create_overlay_png`, `apply_overlay` | Builds synced `.srt` subtitles, creates transparent lower-third PNGs, and composites `.png` overlays or burns `.srt` subtitles via `apply_overlay`. |
+| **Auto Voice-Synced Timeline** | `update_scene`, `render_timeline`, `get_job_status`, `get_project_state` | Manages/deletes/clears `timeline.json` scenes, voices & fits clips in the background, and recovers full project state (`jobs.json`, `assets_index.json`, `work/`, `out/`). |
+| **Motion, Manim & 3D Scenes** | `render_scene` | Unified renderer (`engine="remotion" \| "manim" \| "3d"`) for 2D presets/`MotionScene`, Manim algorithms/`SystemDesign`, and Three.js 3D scenes (`PhoneRotate`, `FloatingScreen`, `GlbShowcase`, `LaptopShowcase`, `ServerRack3D`, `FloatingCards3D`, `Custom3D`). |
+| **`.glb` Models (`tools/glb.py`)** | `glb_tool` | Inspects (`action="inspect"`) or scales/rotates/centers/recolors (`action="edit"`) Draco & standard `.glb` models into `models/`. |
+| **Assets, HTML & SVG** | `fetch_asset`, `manage_asset` | Downloads images/SVGs/3D models into extension subfolders (`assets/png`, `svg`, `glb`), renders HTML/SVG to PNG, creates/edits/renames SVGs, and persists `assets_index.json`. |
 
 ---
 

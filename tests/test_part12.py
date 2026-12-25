@@ -28,9 +28,9 @@ def test_fetch_asset_security_and_convert():
     with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]), \
          patch("urllib.request.urlopen", return_value=FakeResp()):
         res = assets.fetch_asset("https://example.com/pic.jpg", "sample.png")
-    assert res["path"] == "assets/sample.png"
+    assert res["path"] == "assets/png/sample.png"
     assert res["width"] == 64 and res["height"] == 48
-    with Image.open(config.ROOT / "assets" / "sample.png") as im:
+    with Image.open(config.ROOT / "assets" / "png" / "sample.png") as im:
         assert im.format == "PNG"
 
 
@@ -40,8 +40,8 @@ def test_render_asset_png():
     display:flex;align-items:center;justify-content:center;font-family:sans-serif;font-size:64px;">
     ClipScope UI Mockup</body></html>"""
     res = assets.render_asset_png(html, "test_ui.png", width=1080, height=1920)
-    assert res == {"path": "assets/test_ui.png", "width": 1080, "height": 1920}
-    with Image.open(config.ROOT / "assets" / "test_ui.png") as im:
+    assert res == {"path": "assets/png/test_ui.png", "width": 1080, "height": 1920}
+    with Image.open(config.ROOT / "assets" / "png" / "test_ui.png") as im:
         assert im.size == (1080, 1920)
 
 

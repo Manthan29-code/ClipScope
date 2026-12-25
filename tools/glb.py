@@ -69,3 +69,17 @@ def edit_glb(glb_path: str, out_name: str, scale: float = 1.0, rotation: list[fl
     rel_p = paths.rel(out)
     assets._record_asset(rel_p, "glb", f"Edited from {glb_path}")
     return {"path": rel_p, "mb": round(out.stat().st_size / 1e6, 2)}
+
+
+def glb_tool(action: str, glb_path: str, out_name: str = "", scale: float = 1.0,
+             rotation: list[float] | None = None, center: bool = True,
+             material_colors: dict[str, str] | None = None) -> dict:
+    """Inspect ('inspect') or edit/recolor/scale/center ('edit') a .glb 3D model."""
+    if action == "inspect":
+        return inspect_glb(glb_path)
+    if action == "edit":
+        if not out_name:
+            raise ValueError("out_name is required when action='edit'")
+        return edit_glb(glb_path, out_name, scale=scale, rotation=rotation,
+                        center=center, material_colors=material_colors)
+    raise ValueError("action must be 'inspect' or 'edit'")
