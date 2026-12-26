@@ -46,3 +46,38 @@ def test_delete_clear_and_validate_timeline():
     assert timeline.delete_scene("s02") == {"deleted": "s02", "existed": True}
     assert timeline.delete_scene("s02") == {"deleted": "s02", "existed": False}
     assert timeline.clear_timeline() == {"status": "cleared", "scenes": {}}
+
+
+def test_build_defaults_start_and_end(monkeypatch):
+    from core import ffmpeg
+    from tools import edit, voice, subtitles
+
+    (config.ROOT / "raw.mp4").write_bytes(b"fake")
+    called = {}
+
+    def fake_probe(p):
+        return {"duration": 5.5, "width": 1920, "height": 1080, "fps": 30.0, "has_audio": False}
+
+    def fake_trim(video, start, end, out, target_duration=None):
+        called["args"] = (video, start, end)
+        out_p = config.ROOT / out
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_bytes(b"fake")
+        return {"path": out, "duration": 3.0}
+
+    monkeypatch.setattr(ffmpeg, "probe", fake_probe)
+    monkeypatch.setattr(edit, "trim_and_speed_clip", fake_trim)
+    monkeypatch.setattr(voice, "mix_audio_timeline", lambda *a, **kw: {"path": "work/t/master.wav"})
+    monkeypatch.setattr(subtitles, "generate_subtitles", lambda *a, **kw: {"path": "work/t/subs.srt"})
+    monkeypatch.setattr(edit, "mux_final_video", lambda v, a, o: {"path": o, "duration": 3.0})
+
+    res = timeline.build(
+        "demo",
+        [{"video": "raw.mp4", "text": "Hello"}],
+        [{"path": "work/t/v0.mp3", "duration": 2.0}],
+        "work/t_123456",
+        None,
+        False,
+    )
+    assert called["args"] == ("raw.mp4", 0.0, 5.5)
+    assert res["path"] == "out/demo_123456.mp4"

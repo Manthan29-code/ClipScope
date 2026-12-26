@@ -37,7 +37,18 @@ def _save(data: dict) -> None:
 
 def update_scene(scene_id: str = "", changes: dict | None = None,
                  delete: bool = False, clear: bool = False) -> dict:
-    """Add/update a scene, delete one (delete=True), or clear all scenes (clear=True) in timeline.json."""
+    """Add/update a scene, delete one (delete=True), or clear all scenes (clear=True) in timeline.json.
+
+    Allowed `changes` keys:
+      - `video` (str, required): workspace-relative clip path (e.g. "work/intro.mp4")
+      - `text` (str, required): narration text for TTS & subtitles
+      - `start` (float, optional, default 0): trim start time in seconds
+      - `end` (float, optional, default full clip duration): trim end time in seconds
+      - `voice` (str, optional): edge-tts voice name
+      - `rate` (str, optional): edge-tts speaking rate (e.g. "+10%")
+      - `zoom` (dict, optional): {"x", "y", "factor", "start", "end"}
+      - `overlay` (dict, optional): {"title", "subtitle", "badge", "start", "end"}
+    """
     with _TL_LOCK:
         if clear:
             return clear_timeline()
@@ -95,6 +106,11 @@ def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -
             continue
         try:
             paths.safe(str(s.get("video", "")))
+            s_start = float(s["start"]) if s.get("start") is not None else 0.0
+            if s_start < 0:
+                bad.append(f"{sid}: start must be >= 0")
+            elif s.get("end") is not None and s_start >= float(s["end"]):
+                bad.append(f"{sid}: start ({s_start}) must be < end ({s['end']})")
         except ValueError as e:
             bad.append(f"{sid}: {e}")
     if bad:
@@ -109,7 +125,9 @@ def build(name, scenes, voices, work, bgm_path, burn) -> dict:
     for i, (s, v) in enumerate(zip(scenes, voices)):
         jobs.set_current_stage(f"encode_c{i}")
         target = ffmpeg.on_frame(v["duration"] + TRANS + 0.2)   # pad > transition
-        c = edit.trim_and_speed_clip(s["video"], s["start"], s["end"], f"{work}/c{i}.mp4",
+        s_start = float(s["start"]) if s.get("start") is not None else 0.0
+        s_end = float(s["end"]) if s.get("end") is not None else ffmpeg.probe(paths.safe(s["video"]))["duration"]
+        c = edit.trim_and_speed_clip(s["video"], s_start, s_end, f"{work}/c{i}.mp4",
                                      target_duration=target)
         clip_path, clip_dur = c["path"], c["duration"]
         if z := s.get("zoom"):
