@@ -15,6 +15,12 @@ import * as THREE from 'three';
 
 const DRACO_PATH = staticFile('draco/');
 
+const _origWarn = console.warn;
+console.warn = (...args: any[]) => {
+  if (typeof args[0] === 'string' && args[0].includes('THREE.Clock: This module has been deprecated')) return;
+  _origWarn(...args);
+};
+
 const useTexture = (name?: string) => {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
   const [handle] = useState(() => delayRender('Loading 3D texture'));
@@ -410,7 +416,7 @@ function evalKeyframes3D(obj: CustomObj, tSec: number) {
     opacity: obj.opacity ?? 1,
   };
   const kfs = obj.animate;
-  if (!kfs || kfs.length === 0) return base;
+  if (!Array.isArray(kfs) || kfs.length === 0) return base;
   const sorted = [...kfs].sort((a, b) => a.t - b.t);
   const resolved = sorted.reduce<Array<typeof base & {t: number; easing?: 'linear' | 'easeInOut'}>>((acc, kf) => {
     const prev = acc.length ? acc[acc.length - 1] : base;

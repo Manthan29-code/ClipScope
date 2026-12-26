@@ -8,6 +8,16 @@ from manim import *
 DATA = json.loads(Path(os.environ["SCENE_DATA"]).read_text(encoding="utf-8"))
 
 
+def _wait_target(scene: Scene) -> None:
+    target = DATA.get("duration_sec")
+    if target:
+        rem = float(target) - float(scene.renderer.time)
+        if rem > 0.05:
+            scene.wait(rem)
+            return
+    scene.wait()
+
+
 class BubbleSort(Scene):
     def construct(self):
         vals = DATA["values"]
@@ -30,7 +40,7 @@ class BubbleSort(Scene):
                 self.play(bars[i][0].animate.set_fill(BLUE), bars[i + 1][0].animate.set_fill(BLUE), run_time=0.1)
             self.play(bars[end][0].animate.set_fill(GREEN), run_time=0.15)
         self.play(bars[0][0].animate.set_fill(GREEN))
-        self.wait()
+        _wait_target(self)
 
 
 def node(label, pos):
@@ -59,7 +69,7 @@ class BinaryTree(Scene):
             else:
                 root = item
                 self.play(FadeIn(item["mob"]))
-        self.wait()
+        _wait_target(self)
 
 
 class GraphBFS(Scene):
@@ -85,7 +95,7 @@ class GraphBFS(Scene):
                 queue.append(v)
                 self.play(lines[frozenset((a, b))].animate.set_color(YELLOW), run_time=0.4)
                 self.play(mobs[v][0].animate.set_fill(GREEN), run_time=0.3)
-        self.wait()
+        _wait_target(self)
 
 
 class Flowchart(Scene):
@@ -103,7 +113,7 @@ class Flowchart(Scene):
         for a, b in zip(boxes, boxes[1:]):
             self.play(GrowArrow(Arrow(a.get_bottom(), b.get_top(), buff=0.05)), run_time=0.4)
             self.play(FadeIn(b, shift=DOWN * 0.2), run_time=0.5)
-        self.wait()
+        _wait_target(self)
 
 
 COLORS = {"client": BLUE, "service": PURPLE, "database": GREEN, "cache": ORANGE, "queue": YELLOW}
@@ -141,4 +151,4 @@ class SystemDesign(Scene):
                 self.play(Indicate(boxes[b], color=WHITE), run_time=0.4)
             self.remove(packet)
             self.wait(0.6)
-        self.wait()
+        _wait_target(self)

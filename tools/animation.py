@@ -53,23 +53,48 @@ def check_data(template: str, d: dict) -> dict:
             raise ValueError("steps: 2-7 short texts")
         return {"steps": s}
     if template == "SystemDesign":
-        nodes, cells = {}, set()
-        for n in d.get("nodes", []):
+        schema_hint = (
+            'Expected: {"title": "...", '
+            '"nodes": [{"id": "app", "label": "App", "type": "client", "col": 0, "row": 1}], '
+            '"flow": [{"path": ["app", "db"], "label": "Read"}]} '
+            '(col 0-4, row 0-2; types: client, service, database, cache, queue)'
+        )
+        raw_nodes, raw_flow = d.get("nodes"), d.get("flow")
+        if not isinstance(raw_nodes, list) or not raw_nodes or not isinstance(raw_flow, list) or not (1 <= len(raw_flow) <= 8):
+            raise ValueError(f"SystemDesign requires non-empty nodes list and 1-8 flow steps. {schema_hint}")
+        nodes, cells, errs = {}, set(), []
+        for idx, n in enumerate(raw_nodes):
+            if not isinstance(n, dict):
+                errs.append(f"nodes[{idx}] must be an object")
+                continue
+            missing = [k for k in ("id", "col", "row") if k not in n]
+            if missing:
+                errs.append(f"nodes[{idx}] missing {missing}")
+                continue
             i, col, row, kind = str(n["id"]), n["col"], n["row"], n.get("type", "service")
-            if col not in range(5) or row not in range(3) or (col, row) in cells or i in nodes:
-                raise ValueError("each node needs a unique id and its own cell: col 0-4, row 0-2")
+            if not i:
+                errs.append(f"nodes[{idx}].id must be non-empty")
+            elif i in nodes:
+                errs.append(f"duplicate node id '{i}'")
+            if col not in range(5) or row not in range(3):
+                errs.append(f"nodes[{idx}] ('{i}') col={col}, row={row} out of range (col 0-4, row 0-2)")
+            elif (col, row) in cells:
+                errs.append(f"nodes[{idx}] ('{i}') overlaps cell ({col}, {row})")
             if kind not in {"client", "service", "database", "cache", "queue"}:
-                raise ValueError("type: client, service, database, cache or queue")
+                errs.append(f"nodes[{idx}] ('{i}') invalid type '{kind}'")
             cells.add((col, row))
             nodes[i] = {"id": i, "label": str(n.get("label", i))[:18] or i, "type": kind, "col": col, "row": row}
-        flow = [{"label": str(s.get("label", ""))[:70] or "Request", "path": [str(x) for x in s["path"]]}
-                for s in d.get("flow", [])]
-        if not (nodes and 1 <= len(flow) <= 8):
-            raise ValueError("give nodes and 1-8 flow steps")
-        for s in flow:
-            p = s["path"]
+        flow = []
+        for idx, s in enumerate(raw_flow):
+            if not isinstance(s, dict) or "path" not in s or not isinstance(s["path"], list):
+                errs.append(f"flow[{idx}] must have 'path' list of node ids")
+                continue
+            p = [str(x) for x in s["path"]]
             if not (2 <= len(p) <= 6 and all(x in nodes for x in p) and all(a != b for a, b in zip(p, p[1:]))):
-                raise ValueError("path: 2-6 listed node ids, no repeats next to each other")
+                errs.append(f"flow[{idx}].path {p} must have 2-6 valid node ids with no adjacent repeats")
+            flow.append({"label": str(s.get("label", ""))[:70] or "Request", "path": p})
+        if errs:
+            raise ValueError(f"SystemDesign invalid: {'; '.join(errs)}. {schema_hint}")
         return {"title": str(d.get("title", "System Design"))[:50] or "System Design",
                 "nodes": list(nodes.values()), "flow": flow}
     raise ValueError("template must be BubbleSort, BinaryTree, GraphBFS, Flowchart or SystemDesign")
@@ -92,7 +117,8 @@ def build_manim(template: str, data: dict, out: Path, quality: str) -> dict:
     return {"path": paths.rel(out), "duration": ffmpeg.probe(out)["duration"]}
 
 
-def render_manim_animation(template: str, data: dict, out_mp4: str, quality: str = "medium") -> dict:
+def render_manim_animation(template: str, data: dict, out_mp4: str,
+                           quality: str = "medium", duration_sec: float | None = None) -> dict:
     """Animate an algorithm, diagram or system design. Returns a job_id.
     BubbleSort {"values":[5,2,8]} | BinaryTree {"values":[50,30,70]} |
     GraphBFS {"nodes":["A","B"],"edges":[["A","B"]]} | Flowchart {"steps":["Upload","Process"]} |
@@ -100,6 +126,10 @@ def render_manim_animation(template: str, data: dict, out_mp4: str, quality: str
     {"id":"db","type":"database","col":2,"row":1}],"flow":[{"label":"Read","path":["app","db"]}]}
     (col 0-4, row 0-2; types client, service, database, cache, queue)"""
     data = check_data(template, data)
+    if duration_sec is not None:
+        if not 2 <= duration_sec <= 30:
+            raise ValueError("duration_sec for Manim must be 2-30s")
+        data["duration_sec"] = float(duration_sec)
     if quality not in QUALITY:
         raise ValueError("quality must be low, medium or high")
     return {"job_id": jobs.start(build_manim, template, data, paths.new_file(out_mp4), quality)}
@@ -199,10 +229,71 @@ def build_3d_scene(template: str, props: dict, duration_sec: float, out: Path) -
     return {"path": paths.rel(out), "duration": duration_sec}
 
 
+_C3D_TOP = {"bg", "title", "camera", "road", "objects", "packets"}
+_C3D_CAM = {"from", "to"}
+_C3D_ROAD = {"enabled", "speed", "y", "axis", "color", "dashColor"}
+_C3D_PKT = {"from", "to", "color", "speed"}
+_C3D_OBJ = {
+    "type", "position", "rotation", "scale", "opacity", "color", "emissive",
+    "metalness", "roughness", "spin", "move", "bob", "animate", "model",
+    "screenshot", "text", "size",
+}
+_C3D_KF = {"t", "position", "rotation", "scale", "opacity", "easing"}
+
+
+def _check_keys(d: dict, allowed: set[str], label: str, hint: str) -> None:
+    bad = sorted(set(d) - allowed)
+    if bad:
+        raise ValueError(f"Custom3D unknown keys in {label}: {bad}. Allowed: {sorted(allowed)}. {hint}")
+
+
+def _validate_custom3d(props: dict) -> None:
+    hint = (
+        'Custom3D schema: {bg, title, camera:{from:[x,y,z],to:[x,y,z]}, '
+        'road:{enabled,speed,y,axis,color,dashColor}, '
+        'packets:[{from:[x,y,z],to:[x,y,z],color,speed}], '
+        'objects:[{type:"box"|"sphere"|"cylinder"|"torus"|"cone"|"plane"|"glb"|"label", '
+        'position:[x,y,z], rotation:[rx,ry,rz], scale, opacity, color, emissive, spin, move, bob, '
+        'animate:[{t, position, rotation, scale, opacity, easing}], model, screenshot, text, size}]}'
+    )
+    _check_keys(props, _C3D_TOP, "props", hint)
+    if (cam := props.get("camera")) is not None:
+        if not isinstance(cam, dict):
+            raise ValueError(f"Custom3D camera must be an object {{from, to}}. {hint}")
+        _check_keys(cam, _C3D_CAM, "camera", hint)
+    if (road := props.get("road")) is not None:
+        if not isinstance(road, dict):
+            raise ValueError(f"Custom3D road must be an object. {hint}")
+        _check_keys(road, _C3D_ROAD, "road", hint)
+    if (pkts := props.get("packets")) is not None:
+        if not isinstance(pkts, list):
+            raise ValueError(f"Custom3D packets must be a list. {hint}")
+        for idx, p in enumerate(pkts):
+            if not isinstance(p, dict) or "from" not in p or "to" not in p:
+                raise ValueError(f"Custom3D packets[{idx}] must be {{from, to}}. {hint}")
+            _check_keys(p, _C3D_PKT, f"packets[{idx}]", hint)
+    if (objs := props.get("objects")) is not None:
+        if not isinstance(objs, list):
+            raise ValueError(f"Custom3D objects must be a list. {hint}")
+        for idx, o in enumerate(objs[:24]):
+            if not isinstance(o, dict) or "type" not in o:
+                raise ValueError(f"Custom3D objects[{idx}] must be an object with 'type'. {hint}")
+            _check_keys(o, _C3D_OBJ, f"objects[{idx}]", hint)
+            if (anim := o.get("animate")) is not None:
+                if not isinstance(anim, list):
+                    raise ValueError(f"Custom3D objects[{idx}].animate must be a list of {{t, ...}} keyframes. {hint}")
+                for ki, kf in enumerate(anim):
+                    if not isinstance(kf, dict) or not isinstance(kf.get("t"), (int, float)):
+                        raise ValueError(f"Custom3D objects[{idx}].animate[{ki}] must be a dict with numeric 't'. {hint}")
+                    _check_keys(kf, _C3D_KF, f"objects[{idx}].animate[{ki}]", hint)
+
+
 def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
     """Render a 3D Remotion scene (GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or prompt-driven Custom3D). Returns a job_id."""
     if template not in SCENES_3D or not 2 <= duration_sec <= 30:
         raise ValueError(f"template must be one of {sorted(SCENES_3D)}, duration 2-30s")
+    if template == "Custom3D":
+        _validate_custom3d(props)
     if model := props.get("model"):
         paths.safe(model)
     if shot := props.get("screenshot"):
@@ -222,12 +313,15 @@ def render_scene(engine: str, template: str, props: dict, out_mp4: str,
     """Unified scene renderer.
     - engine='remotion': 2D presets (Intro, Outro, FeatureCard, BulletList, StatCounter, SplitCompare, CodeBlock, CallToAction) or MotionScene (supports `blocks` and keyframed 2D `shapes`: polygon, rect, circle, line, text with `animate: [{t, x, y, rot, scale, opacity}]` on a 1920x1080 canvas).
     - engine='manim': BubbleSort, BinaryTree, GraphBFS, Flowchart, SystemDesign (returns job_id).
-    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, Custom3D (objects[] support `animate: [{t, position, rotation, scale, opacity}]` keyframes) (returns job_id)."""
+    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or Custom3D.
+      Custom3D exact props: {bg, title, camera:{from:[x,y,z], to:[x,y,z]}, road:{enabled, speed, y, axis, color, dashColor},
+      packets:[{from:[x,y,z], to:[x,y,z], color, speed}], objects:[{type, position, rotation, scale, opacity, color, emissive,
+      spin, move, bob, animate:[{t, position, rotation, scale, opacity, easing}], model, screenshot, text, size}]} (returns job_id)."""
     if engine == "remotion":
         from tools import graphics
         return graphics.render_motion_graphic(template, props, duration_sec, out_mp4)
     if engine == "manim":
-        return render_manim_animation(template, props, out_mp4, quality=quality)
+        return render_manim_animation(template, props, out_mp4, quality=quality, duration_sec=duration_sec)
     if engine == "3d":
         if template in SHOWCASES:
             shot = props.get("screenshot", "")

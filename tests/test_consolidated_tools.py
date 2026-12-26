@@ -169,3 +169,43 @@ def test_extract_frames_short_window_and_dry_run_speech_warning():
     rep = timeline.render_timeline("warn_test", dry_run=True)
     assert rep["valid"] is True
     assert any("s01" in w for w in rep["warnings"])
+
+
+def test_custom3d_and_system_design_validation():
+    with pytest.raises(ValueError, match="keyframes"):
+        animation.render_scene(
+            engine="3d", template="Custom3D",
+            props={"objects": [{"type": "box", "animate": {"rotZ": 1}}]},
+            duration_sec=3.0, out_mp4="work/bad_3d.mp4",
+        )
+    with pytest.raises(ValueError, match="unknown keys.*pos"):
+        animation.render_scene(
+            engine="3d", template="Custom3D",
+            props={"objects": [{"type": "box", "animate": [{"t": 0, "pos": [0, 0, 0]}]}]},
+            duration_sec=3.0, out_mp4="work/bad_3d_key.mp4",
+        )
+    with pytest.raises(ValueError, match="unknown keys.*panX"):
+        animation.render_scene(
+            engine="3d", template="Custom3D",
+            props={"camera": {"panX": 2}},
+            duration_sec=3.0, out_mp4="work/bad_cam.mp4",
+        )
+    with pytest.raises(ValueError, match="SystemDesign invalid.*col.*Expected"):
+        animation.render_scene(
+            engine="manim", template="SystemDesign",
+            props={"nodes": [{"id": "app"}], "flow": [{"label": "Read"}]},
+            duration_sec=4.0, out_mp4="work/bad_sys.mp4",
+        )
+
+
+def test_manim_flowchart_honors_duration_sec():
+    from core import ffmpeg, paths
+    res = animation.render_scene(
+        engine="manim", template="Flowchart",
+        props={"steps": ["Step A", "Step B", "Step C"]},
+        duration_sec=8.0, quality="low", out_mp4="work/flow_8s.mp4",
+    )
+    st = timeline.get_job_status(res["job_id"], wait_sec=30)
+    assert st["status"] == "done", st
+    info = ffmpeg.probe(paths.safe("work/flow_8s.mp4"))
+    assert info["duration"] >= 7.5
