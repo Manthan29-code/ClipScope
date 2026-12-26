@@ -35,21 +35,44 @@ def _save(data: dict) -> None:
             time.sleep(0.05 * (attempt + 1))
 
 
-def update_scene(scene_id: str = "", changes: dict | None = None,
-                 delete: bool = False, clear: bool = False) -> dict:
-    """Add/update a scene, delete one (delete=True), or clear all scenes (clear=True) in timeline.json.
+def _normalize_scene_bounds(scene: dict) -> None:
+    if scene.get("start") is None:
+        scene["start"] = 0.0
+    if scene.get("end") is None and scene.get("video"):
+        vp = paths.safe(str(scene["video"]), must_exist=False)
+        if vp.exists():
+            try:
+                scene["end"] = round(ffmpeg.probe(vp)["duration"], 3)
+            except Exception:
+                pass
 
-    Allowed `changes` keys:
-      - `video` (str, required): workspace-relative clip path (e.g. "work/intro.mp4")
-      - `text` (str, required): narration text for TTS & subtitles
-      - `start` (float, optional, default 0): trim start time in seconds
-      - `end` (float, optional, default full clip duration): trim end time in seconds
-      - `voice` (str, optional): edge-tts voice name
-      - `rate` (str, optional): edge-tts speaking rate (e.g. "+10%")
-      - `zoom` (dict, optional): {"x", "y", "factor", "start", "end"}
-      - `overlay` (dict, optional): {"title", "subtitle", "badge", "start", "end"}
+
+def _validate_scene_dict(scene_id: str, changes: dict) -> None:
+    if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
+        raise ValueError(f"scene_id must be alphanumeric/_/-; allowed keys: {sorted(KEYS)}")
+
+
+def update_scene(scene_id: str = "", changes: dict | None = None,
+                 delete: bool = False, clear: bool = False,
+                 scenes: dict[str, dict] | None = None) -> dict:
+    """Add/update one or more scenes, delete one (delete=True), or clear timeline.json (clear=True).
+
+    Pass `scenes={scene_id: changes, ...}` to upsert multiple scenes atomically (optionally with `clear=True`),
+    or pass `scene_id` + `changes` for a single scene.
+    Allowed scene keys: ['video', 'start', 'end', 'text', 'voice', 'rate', 'zoom', 'overlay'].
+    `start` defaults to 0.0 and `end` defaults to the full video duration when omitted.
     """
     with _TL_LOCK:
+        if scenes is not None:
+            for sid, ch in scenes.items():
+                _validate_scene_dict(sid, ch or {})
+            data = {"scenes": {}} if clear else _load()
+            for sid, ch in scenes.items():
+                scene = data["scenes"].setdefault(sid, {})
+                scene.update(ch or {})
+                _normalize_scene_bounds(scene)
+            _save(data)
+            return {"scenes": data["scenes"]}
         if clear:
             return clear_timeline()
         if delete:
@@ -57,11 +80,11 @@ def update_scene(scene_id: str = "", changes: dict | None = None,
                 raise ValueError("scene_id is required when delete=True")
             return delete_scene(scene_id)
         changes = changes or {}
-        if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
-            raise ValueError(f"scene_id must be alphanumeric/_/-; allowed keys: {sorted(KEYS)}")
+        _validate_scene_dict(scene_id, changes)
         data = _load()
         scene = data["scenes"].setdefault(scene_id, {})
         scene.update(changes)
+        _normalize_scene_bounds(scene)
         _save(data)
         return {scene_id: scene}
 
@@ -94,30 +117,103 @@ def build_with_tts(name: str, scenes: list[dict], work: str, bgm_path: str | Non
     return build(name, scenes, voices, work, bgm_path, burn)
 
 
-def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True) -> dict:
-    """Queue TTS + full video render in the background. Returns a job_id immediately."""
+def _rate_multiplier(rate: str | None) -> float:
+    if not rate:
+        return 1.0
+    m = re.match(r"^\s*([+-]?\d+(?:\.\d+)?)\s*%\s*$", str(rate))
+    return max(0.25, 1.0 + float(m.group(1)) / 100.0) if m else 1.0
+
+
+def _preflight_validate(items: list[tuple[str, dict]]) -> dict:
+    errors, warnings, scene_reports = [], [], []
+    total_clip_dur, total_speech_dur = 0.0, 0.0
+    for sid, s in items:
+        text = str(s.get("text", "")).strip()
+        if not text:
+            errors.append(f"{sid}: empty text")
+        try:
+            vid_path = paths.safe(str(s.get("video", "")))
+            clip_dur = ffmpeg.probe(vid_path)["duration"]
+        except (ValueError, RuntimeError, OSError) as e:
+            errors.append(f"{sid}: {e}")
+            continue
+
+        s_start = float(s["start"]) if s.get("start") is not None else 0.0
+        s_end = float(s["end"]) if s.get("end") is not None else clip_dur
+        if not (0.0 <= s_start < s_end <= clip_dur + 0.05):
+            errors.append(f"{sid}: start/end ({s_start}..{s_end}) out of bounds for clip duration {clip_dur:.2f}s")
+            continue
+
+        trimmed_dur = s_end - s_start
+        if z := s.get("zoom"):
+            if not all(k in z for k in ("x", "y", "factor")):
+                errors.append(f"{sid}: zoom requires x, y, factor")
+            else:
+                if float(z["factor"]) < 1.0:
+                    errors.append(f"{sid}: zoom factor ({z['factor']}) must be >= 1.0")
+                z_start = float(z.get("start", 0.0))
+                z_end = float(z.get("end", trimmed_dur))
+                if not (0.0 <= z_start < z_end <= trimmed_dur + 0.05):
+                    errors.append(f"{sid}: zoom ({z_start}..{z_end}) exceeds trimmed scene length {trimmed_dur:.2f}s")
+
+        if ov := s.get("overlay"):
+            if not str(ov.get("title", "")).strip():
+                errors.append(f"{sid}: overlay requires non-empty title")
+            ov_start = float(ov.get("start", 0.0))
+            ov_end = float(ov.get("end", trimmed_dur))
+            if not (0.0 <= ov_start < ov_end <= trimmed_dur + 0.05):
+                errors.append(f"{sid}: overlay ({ov_start}..{ov_end}) exceeds trimmed scene length {trimmed_dur:.2f}s")
+
+        words = len(text.split())
+        est_speech = (words / 2.5) / _rate_multiplier(s.get("rate"))
+        if est_speech > trimmed_dur + 1.5:
+            warnings.append(
+                f"{sid}: estimated speech ({est_speech:.1f}s) exceeds clip ({trimmed_dur:.1f}s) by >1.5s"
+            )
+        total_clip_dur += trimmed_dur
+        total_speech_dur += est_speech
+        scene_reports.append({
+            "scene_id": sid,
+            "video": s.get("video"),
+            "start": round(s_start, 3),
+            "end": round(s_end, 3),
+            "clip_duration_sec": round(trimmed_dur, 2),
+            "estimated_speech_sec": round(est_speech, 2),
+        })
+
+    return {
+        "valid": len(errors) == 0,
+        "total_clip_duration_sec": round(total_clip_dur, 2),
+        "estimated_speech_duration_sec": round(total_speech_dur, 2),
+        "scenes": scene_reports,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True,
+                    dry_run: bool = False) -> dict:
+    """Queue TTS + full video render in the background, or validate first with dry_run=True."""
     items = sorted(_load()["scenes"].items())
     if not _NAME_RE.match(name) or len(items) < 1:
+        if dry_run:
+            return {
+                "valid": False, "total_clip_duration_sec": 0.0, "estimated_speech_duration_sec": 0.0,
+                "scenes": [], "errors": ["Give a valid name (letters, numbers, _ or -) and add scenes first"],
+                "warnings": [],
+            }
         raise ValueError("Give a valid name (letters, numbers, _ or -) and add scenes first")
-    bad = []
-    for sid, s in items:
-        if not str(s.get("text", "")).strip():
-            bad.append(f"{sid}: empty text")
-            continue
-        try:
-            paths.safe(str(s.get("video", "")))
-            s_start = float(s["start"]) if s.get("start") is not None else 0.0
-            if s_start < 0:
-                bad.append(f"{sid}: start must be >= 0")
-            elif s.get("end") is not None and s_start >= float(s["end"]):
-                bad.append(f"{sid}: start ({s_start}) must be < end ({s['end']})")
-        except ValueError as e:
-            bad.append(f"{sid}: {e}")
-    if bad:
-        raise ValueError("Invalid scenes in timeline.json: " + "; ".join(bad))
+    report = _preflight_validate(items)
+    if dry_run:
+        return report
+    if not report["valid"]:
+        raise ValueError("Invalid scenes in timeline.json: " + "; ".join(report["errors"]))
     scenes = [s for _, s in items]
     work = f"work/{name}_{uuid.uuid4().hex[:6]}"
-    return {"job_id": jobs.start(build_with_tts, name, scenes, work, bgm_path, burn)}
+    res = {"job_id": jobs.start(build_with_tts, name, scenes, work, bgm_path, burn)}
+    if report["warnings"]:
+        res["warnings"] = report["warnings"]
+    return res
 
 
 def build(name, scenes, voices, work, bgm_path, burn) -> dict:
@@ -161,9 +257,19 @@ def build(name, scenes, voices, work, bgm_path, burn) -> dict:
     return {**final, "subtitles": srt}
 
 
-def get_job_status(job_id: str) -> dict:
-    """Check a background render."""
-    return jobs.status(job_id)
+def get_job_status(job_id: str, wait_sec: float = 0.0) -> dict:
+    """Check a background render. Set wait_sec (0-30s) to wait for completion before returning."""
+    wait_sec = max(0.0, min(30.0, float(wait_sec)))
+    st = jobs.status(job_id)
+    if wait_sec <= 0.0 or st.get("status") not in ("queued", "running"):
+        return st
+    deadline = time.monotonic() + wait_sec
+    while time.monotonic() < deadline:
+        time.sleep(min(1.5, max(0.0, deadline - time.monotonic())))
+        st = jobs.status(job_id)
+        if st.get("status") not in ("queued", "running"):
+            return st
+    return st
 
 
 def _list_nonzero(folder: str) -> list[dict]:

@@ -85,10 +85,36 @@ def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float
     return {"folder": paths.rel(out), "frames": len(list(out.glob("f_*.jpg")))}
 
 
-def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None = None) -> dict:
-    """Save one 4x4 grid of timestamped frames to work/ and return path, scene changes, and per-frame OCR."""
+def _run_qa_checks(src: Path, has_audio: bool) -> dict:
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src), "-vf", "blackdetect=d=0.3:pix_th=0.10"]
+    if has_audio:
+        cmd += ["-af", "volumedetect"]
+    else:
+        cmd += ["-an"]
+    cmd += ["-f", "null", "-"]
+    r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    black_frames = [
+        {"start": round(float(m.group(1)), 2), "end": round(float(m.group(2)), 2), "duration": round(float(m.group(3)), 2)}
+        for m in re.finditer(r"black_start:([0-9.]+)\s+black_end:([0-9.]+)\s+black_duration:([0-9.]+)", r.stderr)
+    ]
+    mean_m = re.search(r"mean_volume:\s*([-0-9.]+)\s*dB", r.stderr)
+    max_m = re.search(r"max_volume:\s*([-0-9.]+)\s*dB", r.stderr)
+    audio_mean_db = round(float(mean_m.group(1)), 1) if mean_m else None
+    audio_max_db = round(float(max_m.group(1)), 1) if max_m else None
+    return {
+        "black_frames": black_frames,
+        "audio_mean_db": audio_mean_db,
+        "audio_max_db": audio_max_db,
+        "has_clipping": bool(has_audio and audio_max_db is not None and audio_max_db >= -0.5),
+    }
+
+
+def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None = None,
+                  include_audio: bool = False, qa_check: bool = False) -> dict:
+    """Save one 4x4 grid of timestamped frames to work/ and return media info, scene changes, OCR, and optional audio/QA."""
     src = paths.safe(video_path)
-    end = end_sec or ffmpeg.probe(src)["duration"]
+    info = ffmpeg.probe(src)
+    end = end_sec if end_sec is not None else info["duration"]
     step = (end - start_sec) / 16
     sheet = Pil.new("RGB", (1600, 900), "black")
     draw = ImageDraw.Draw(sheet)
@@ -113,13 +139,28 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
     out = paths.safe(f"work/contact_{src.stem}.jpg", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out, "JPEG", quality=85)
-    return {
+    result = {
         "path": paths.rel(out),
-        "duration": round(end, 2),
+        "width": info["width"],
+        "height": info["height"],
+        "fps": info["fps"],
+        "duration": info["duration"],
+        "has_audio": info["has_audio"],
         "frames": count,
         "scene_changes_sec": _detect_scene_changes(src),
         "timeline_ocr": timeline_ocr,
     }
+    if include_audio:
+        from tools import audio_analysis
+        a_res = audio_analysis.analyze_audio(video_path, transcribe=True)
+        result["audio"] = {
+            k: a_res[k]
+            for k in ("speech_ratio", "silences", "language", "text", "segments")
+            if k in a_res
+        }
+    if qa_check:
+        result["qa"] = _run_qa_checks(src, info["has_audio"])
+    return result
 
 
 def view_frame(image_path: str) -> list:
