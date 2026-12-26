@@ -166,9 +166,9 @@ def _preflight_validate(items: list[tuple[str, dict]]) -> dict:
 
         words = len(text.split())
         est_speech = (words / 2.5) / _rate_multiplier(s.get("rate"))
-        if est_speech > trimmed_dur + 1.5:
+        if est_speech > trimmed_dur:
             warnings.append(
-                f"{sid}: estimated speech ({est_speech:.1f}s) exceeds clip ({trimmed_dur:.1f}s) by >1.5s"
+                f"{sid}: estimated speech ({est_speech:.1f}s) exceeds clip ({trimmed_dur:.1f}s)"
             )
         total_clip_dur += trimmed_dur
         total_speech_dur += est_speech

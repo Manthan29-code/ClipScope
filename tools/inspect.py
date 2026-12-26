@@ -80,9 +80,14 @@ def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float
     if not (0 < fps <= 5 and 0 <= start_sec < end_sec and (end_sec - start_sec) * fps <= 200):
         raise ValueError("Use fps <= 5 and at most 200 frames")
     out.mkdir(parents=True, exist_ok=True)
-    ffmpeg.run(["-ss", start_sec, "-t", end_sec - start_sec, "-i", src,
-                "-vf", f"fps={fps}", out / "f_%03d.jpg"])
-    return {"folder": paths.rel(out), "frames": len(list(out.glob("f_*.jpg")))}
+    if (end_sec - start_sec) * fps >= 1:
+        ffmpeg.run(["-ss", start_sec, "-t", end_sec - start_sec, "-i", src,
+                    "-vf", f"fps={fps}", out / "f_%03d.jpg"])
+    frames = list(out.glob("f_*.jpg"))
+    if not frames:
+        ffmpeg.run(["-ss", start_sec, "-i", src, "-frames:v", "1", out / "f_001.jpg"])
+        frames = list(out.glob("f_*.jpg"))
+    return {"folder": paths.rel(out), "frames": len(frames)}
 
 
 def _run_qa_checks(src: Path, has_audio: bool) -> dict:

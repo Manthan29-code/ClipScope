@@ -156,3 +156,16 @@ def test_custom3d_keyframes():
     info = ffmpeg.probe(paths.safe("work/custom3d_kf.mp4"))
     assert info["width"] == 1920 and info["height"] == 1080
     assert abs(info["duration"] - 2.0) < 0.2
+
+
+def test_extract_frames_short_window_and_dry_run_speech_warning():
+    from tools import inspect
+    fr = inspect.extract_frames("raw.mp4", 0.4, 0.8, 1.0, "work/short_win")
+    assert fr["frames"] >= 1
+
+    timeline.update_scene(clear=True, scenes={
+        "s01": {"video": "raw.mp4", "start": 0, "end": 1.5, "text": "one two three four five"},
+    })
+    rep = timeline.render_timeline("warn_test", dry_run=True)
+    assert rep["valid"] is True
+    assert any("s01" in w for w in rep["warnings"])

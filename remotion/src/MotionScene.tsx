@@ -9,7 +9,7 @@ export type Block =
   | {type: 'stat'; value: string | number; label: string; suffix?: string; delaySec?: number}
   | {type: 'code'; code: string; language?: string; highlightLine?: number; delaySec?: number}
   | {type: 'cta'; text: string; url?: string; delaySec?: number}
-  | {type: 'image'; src: string; width?: number; height?: number; delaySec?: number}
+  | {type: 'image'; src: string; width?: number; height?: number; maxHeight?: number; fullBleed?: boolean; delaySec?: number}
   | {type: 'split'; leftTitle: string; leftItems: string[]; rightTitle: string; rightItems: string[]; delaySec?: number};
 
 export type Keyframe = {
@@ -103,13 +103,15 @@ export const MotionScene: React.FC<MotionSceneProps> = ({
   const align = layout === 'left' ? 'flex-start' : 'center';
   const textAlign = layout === 'left' ? 'left' : 'center';
   const hasShapes = shapes.length > 0;
+  const isSoloImage = blocks.length === 1 && blocks[0]?.type === 'image' && !hasShapes;
 
   return (
     <AbsoluteFill style={{
       background: bgColor, color: 'white', fontFamily: 'sans-serif',
       justifyContent: hasShapes ? 'flex-start' : 'center',
       alignItems: align, textAlign,
-      padding: hasShapes ? '56px 90px' : '90px 130px', gap: hasShapes ? 14 : 26,
+      padding: hasShapes ? '56px 90px' : isSoloImage ? '40px 60px' : '90px 130px',
+      gap: hasShapes ? 14 : 26,
     }}>
       {hasShapes ? (
         <svg
@@ -262,13 +264,16 @@ export const MotionScene: React.FC<MotionSceneProps> = ({
           );
         }
         if (b.type === 'image' && b.src) {
+          const big = isSoloImage || b.fullBleed;
           return (
             <Anim key={idx} delaySec={delay}>
               <Img
                 src={staticFile(b.src)}
                 style={{
-                  maxWidth: b.width ?? 900,
-                  maxHeight: b.height ?? 520,
+                  width: big ? (b.width ?? 1760) : undefined,
+                  height: big ? (b.maxHeight ?? b.height ?? 940) : undefined,
+                  maxWidth: b.width ?? (big ? 1760 : 900),
+                  maxHeight: b.maxHeight ?? b.height ?? (big ? 940 : 520),
                   objectFit: 'contain',
                   borderRadius: 16,
                 }}
