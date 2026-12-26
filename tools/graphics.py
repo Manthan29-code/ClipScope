@@ -60,9 +60,12 @@ def _motion_props(template: str, props: dict, duration_sec: float) -> tuple[str,
         return template, {**props, "durationSec": duration_sec}
     blocks = props.get("blocks")
     if not blocks:
-        blocks = [{"type": "heading", "text": str(props.get("title", template))}]
-        if props.get("subtitle"):
-            blocks.append({"type": "subtitle", "text": str(props["subtitle"])})
+        if props.get("shapes") and not props.get("title") and not props.get("subtitle"):
+            blocks = []
+        else:
+            blocks = [{"type": "heading", "text": str(props.get("title", template))}]
+            if props.get("subtitle"):
+                blocks.append({"type": "subtitle", "text": str(props["subtitle"])})
     return "MotionScene", {**props, "blocks": blocks, "durationSec": duration_sec}
 
 

@@ -338,11 +338,21 @@ export const FloatingCards3D: React.FC<FloatingCardsProps> = ({screenshots = [],
 
 export type BobSpec = number | {axis?: 'x' | 'y' | 'z'; amp?: number; freq?: number};
 
+export type Keyframe3D = {
+  t: number;
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: number | [number, number, number];
+  opacity?: number;
+  easing?: 'linear' | 'easeInOut';
+};
+
 export type CustomObj = {
   type: 'box' | 'sphere' | 'cylinder' | 'torus' | 'cone' | 'plane' | 'glb' | 'label';
   position?: [number, number, number];
   rotation?: [number, number, number];
   scale?: number | [number, number, number];
+  opacity?: number;
   color?: string;
   emissive?: string;
   metalness?: number;
@@ -350,6 +360,7 @@ export type CustomObj = {
   spin?: number | [number, number, number];
   move?: [number, number, number];
   bob?: BobSpec;
+  animate?: Keyframe3D[];
   model?: string;
   screenshot?: string;
   text?: string;
@@ -388,8 +399,57 @@ const CustomGlbNode: React.FC<{model: string; color?: string}> = ({model, color}
   return <primitive object={cloned} />;
 };
 
-const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [number, number, number]}> = ({
-  text, color = '#ffffff', size = 0.36, pos,
+const toVec3 = (v?: number | [number, number, number], def = 1): [number, number, number] =>
+  Array.isArray(v) ? v : [v ?? def, v ?? def, v ?? def];
+
+function evalKeyframes3D(obj: CustomObj, tSec: number) {
+  const base = {
+    position: obj.position ?? ([0, 0, 0] as [number, number, number]),
+    rotation: obj.rotation ?? ([0, 0, 0] as [number, number, number]),
+    scale: toVec3(obj.scale, 1),
+    opacity: obj.opacity ?? 1,
+  };
+  const kfs = obj.animate;
+  if (!kfs || kfs.length === 0) return base;
+  const sorted = [...kfs].sort((a, b) => a.t - b.t);
+  const resolved = sorted.reduce<Array<typeof base & {t: number; easing?: 'linear' | 'easeInOut'}>>((acc, kf) => {
+    const prev = acc.length ? acc[acc.length - 1] : base;
+    acc.push({
+      t: kf.t,
+      position: kf.position ?? prev.position,
+      rotation: kf.rotation ?? prev.rotation,
+      scale: kf.scale !== undefined ? toVec3(kf.scale, 1) : prev.scale,
+      opacity: kf.opacity ?? prev.opacity,
+      easing: kf.easing,
+    });
+    return acc;
+  }, []);
+  if (tSec <= resolved[0].t) return resolved[0];
+  const last = resolved[resolved.length - 1];
+  if (tSec >= last.t) return last;
+  for (let i = 0; i < resolved.length - 1; i++) {
+    const a = resolved[i];
+    const b = resolved[i + 1];
+    if (tSec >= a.t && tSec <= b.t) {
+      const raw = (tSec - a.t) / Math.max(1e-6, b.t - a.t);
+      const u = b.easing === 'linear' ? raw : raw * raw * (3 - 2 * raw);
+      const lerp = (p: number, q: number) => p + (q - p) * u;
+      const lerp3 = (p: [number, number, number], q: [number, number, number]): [number, number, number] => [
+        lerp(p[0], q[0]), lerp(p[1], q[1]), lerp(p[2], q[2]),
+      ];
+      return {
+        position: lerp3(a.position, b.position),
+        rotation: lerp3(a.rotation, b.rotation),
+        scale: lerp3(a.scale, b.scale),
+        opacity: lerp(a.opacity, b.opacity),
+      };
+    }
+  }
+  return last;
+}
+
+const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [number, number, number]; opacity?: number}> = ({
+  text, color = '#ffffff', size = 0.36, pos, opacity = 1,
 }) => {
   const tex = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -411,19 +471,19 @@ const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [numb
   return (
     <mesh position={pos}>
       <planeGeometry args={[size * 8, size * 2]} />
-      <meshBasicMaterial map={tex} transparent toneMapped={false} />
+      <meshBasicMaterial map={tex} transparent opacity={opacity} toneMapped={false} />
     </mesh>
   );
 };
 
 const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
   const tex = useTexture(obj.screenshot);
-  const basePos = obj.position ?? [0, 0, 0];
+  const kf = evalKeyframes3D(obj, t);
+  const basePos = kf.position;
   const move = obj.move ?? [0, 0, 0];
-  const rot = obj.rotation ?? [0, 0, 0];
-  const sc: [number, number, number] = Array.isArray(obj.scale)
-    ? obj.scale
-    : [obj.scale ?? 1, obj.scale ?? 1, obj.scale ?? 1];
+  const rot = kf.rotation;
+  const sc = kf.scale;
+  const opacity = kf.opacity;
 
   const bobVec: [number, number, number] = [0, 0, 0];
   if (typeof obj.bob === 'number') {
@@ -443,8 +503,9 @@ const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
     ? [obj.spin[0] * t, obj.spin[1] * t, obj.spin[2] * t]
     : [0, (obj.spin ?? 0) * t, 0];
 
+  if (opacity <= 0.001) return null;
   if (obj.type === 'label') {
-    return <Label3D text={obj.text ?? ''} color={obj.color} size={obj.size} pos={pos} />;
+    return <Label3D text={obj.text ?? ''} color={obj.color} size={obj.size} pos={pos} opacity={opacity} />;
   }
   if (obj.type === 'glb' && obj.model) {
     return (
@@ -467,7 +528,7 @@ const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
         {obj.type === 'plane' ? <planeGeometry args={[1.8, 1.1]} /> : null}
         {obj.type === 'box' ? <boxGeometry args={[1.2, 1.2, 1.2]} /> : null}
         {tex ? (
-          <meshBasicMaterial map={tex} toneMapped={false} />
+          <meshBasicMaterial map={tex} transparent={opacity < 1} opacity={opacity} toneMapped={false} />
         ) : (
           <meshStandardMaterial
             color={obj.color ?? '#6366f1'}
@@ -475,6 +536,8 @@ const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
             emissiveIntensity={obj.emissive ? 1.2 : 0}
             metalness={obj.metalness ?? 0.45}
             roughness={obj.roughness ?? 0.35}
+            transparent={opacity < 1}
+            opacity={opacity}
           />
         )}
       </mesh>

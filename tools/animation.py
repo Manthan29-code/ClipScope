@@ -220,9 +220,9 @@ def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: st
 def render_scene(engine: str, template: str, props: dict, out_mp4: str,
                  duration_sec: float = 4.0, quality: str = "medium") -> dict:
     """Unified scene renderer.
-    - engine='remotion': 2D presets (Intro, Outro, FeatureCard, BulletList, StatCounter, SplitCompare, CodeBlock, CallToAction) or MotionScene.
+    - engine='remotion': 2D presets (Intro, Outro, FeatureCard, BulletList, StatCounter, SplitCompare, CodeBlock, CallToAction) or MotionScene (supports `blocks` and keyframed 2D `shapes`: polygon, rect, circle, line, text with `animate: [{t, x, y, rot, scale, opacity}]` on a 1920x1080 canvas).
     - engine='manim': BubbleSort, BinaryTree, GraphBFS, Flowchart, SystemDesign (returns job_id).
-    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, Custom3D (returns job_id)."""
+    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, Custom3D (objects[] support `animate: [{t, position, rotation, scale, opacity}]` keyframes) (returns job_id)."""
     if engine == "remotion":
         from tools import graphics
         return graphics.render_motion_graphic(template, props, duration_sec, out_mp4)

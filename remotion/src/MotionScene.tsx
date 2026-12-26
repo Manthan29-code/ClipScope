@@ -12,13 +12,71 @@ export type Block =
   | {type: 'image'; src: string; width?: number; height?: number; delaySec?: number}
   | {type: 'split'; leftTitle: string; leftItems: string[]; rightTitle: string; rightItems: string[]; delaySec?: number};
 
+export type Keyframe = {
+  t: number;
+  x?: number;
+  y?: number;
+  rot?: number;
+  scale?: number;
+  opacity?: number;
+  easing?: 'linear' | 'easeInOut';
+};
+
+export type Shape =
+  | {type: 'polygon'; points: [number, number][]; fill?: string; stroke?: string; strokeWidth?: number; x?: number; y?: number; rot?: number; scale?: number; opacity?: number; animate?: Keyframe[]}
+  | {type: 'rect'; w: number; h: number; rx?: number; fill?: string; stroke?: string; strokeWidth?: number; x?: number; y?: number; rot?: number; scale?: number; opacity?: number; animate?: Keyframe[]}
+  | {type: 'circle'; r: number; fill?: string; stroke?: string; strokeWidth?: number; x?: number; y?: number; rot?: number; scale?: number; opacity?: number; animate?: Keyframe[]}
+  | {type: 'line'; x1?: number; y1?: number; x2: number; y2: number; stroke?: string; strokeWidth?: number; x?: number; y?: number; rot?: number; scale?: number; opacity?: number; animate?: Keyframe[]}
+  | {type: 'text'; text: string; fontSize?: number; fontWeight?: number | string; textAnchor?: 'start' | 'middle' | 'end'; fill?: string; x?: number; y?: number; rot?: number; scale?: number; opacity?: number; animate?: Keyframe[]};
+
 export type MotionSceneProps = {
   bgColor?: string;
   accentColor?: string;
   layout?: 'center' | 'left';
   blocks?: Block[];
+  shapes?: Shape[];
   durationSec: number;
 };
+
+function evalKeyframes(s: Shape, tSec: number) {
+  const base = {x: s.x ?? 0, y: s.y ?? 0, rot: s.rot ?? 0, scale: s.scale ?? 1, opacity: s.opacity ?? 1};
+  const kfs = s.animate;
+  if (!kfs || kfs.length === 0) return base;
+  const sorted = [...kfs].sort((a, b) => a.t - b.t);
+  const resolved = sorted.reduce<Array<typeof base & {t: number; easing?: 'linear' | 'easeInOut'}>>((acc, kf) => {
+    const prev = acc.length ? acc[acc.length - 1] : base;
+    acc.push({
+      t: kf.t,
+      x: kf.x ?? prev.x,
+      y: kf.y ?? prev.y,
+      rot: kf.rot ?? prev.rot,
+      scale: kf.scale ?? prev.scale,
+      opacity: kf.opacity ?? prev.opacity,
+      easing: kf.easing,
+    });
+    return acc;
+  }, []);
+  if (tSec <= resolved[0].t) return resolved[0];
+  const last = resolved[resolved.length - 1];
+  if (tSec >= last.t) return last;
+  for (let i = 0; i < resolved.length - 1; i++) {
+    const a = resolved[i];
+    const b = resolved[i + 1];
+    if (tSec >= a.t && tSec <= b.t) {
+      const raw = (tSec - a.t) / Math.max(1e-6, b.t - a.t);
+      const u = b.easing === 'linear' ? raw : raw * raw * (3 - 2 * raw);
+      const lerp = (p: number, q: number) => p + (q - p) * u;
+      return {
+        x: lerp(a.x, b.x),
+        y: lerp(a.y, b.y),
+        rot: lerp(a.rot, b.rot),
+        scale: lerp(a.scale, b.scale),
+        opacity: lerp(a.opacity, b.opacity),
+      };
+    }
+  }
+  return last;
+}
 
 const Anim: React.FC<{delaySec?: number; children: React.ReactNode}> = ({delaySec = 0, children}) => {
   const frame = useCurrentFrame();
@@ -37,17 +95,78 @@ export const MotionScene: React.FC<MotionSceneProps> = ({
   accentColor = '#6366f1',
   layout = 'center',
   blocks = [],
+  shapes = [],
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
+  const tSec = frame / fps;
   const align = layout === 'left' ? 'flex-start' : 'center';
   const textAlign = layout === 'left' ? 'left' : 'center';
+  const hasShapes = shapes.length > 0;
 
   return (
     <AbsoluteFill style={{
       background: bgColor, color: 'white', fontFamily: 'sans-serif',
-      justifyContent: 'center', alignItems: align, textAlign, padding: '90px 130px', gap: 26,
+      justifyContent: hasShapes ? 'flex-start' : 'center',
+      alignItems: align, textAlign,
+      padding: hasShapes ? '56px 90px' : '90px 130px', gap: hasShapes ? 14 : 26,
     }}>
+      {hasShapes ? (
+        <svg
+          viewBox="0 0 1920 1080"
+          style={{position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none'}}
+        >
+          {shapes.map((s, si) => {
+            const st = evalKeyframes(s, tSec);
+            const tf = `translate(${st.x}, ${st.y}) rotate(${st.rot}) scale(${st.scale})`;
+            if (s.type === 'polygon') {
+              const pts = s.points.map(([px, py]) => `${px},${py}`).join(' ');
+              return (
+                <g key={si} transform={tf} opacity={st.opacity}>
+                  <polygon points={pts} fill={s.fill ?? '#38bdf8'} stroke={s.stroke} strokeWidth={s.strokeWidth ?? 0} />
+                </g>
+              );
+            }
+            if (s.type === 'rect') {
+              return (
+                <g key={si} transform={tf} opacity={st.opacity}>
+                  <rect x={0} y={0} width={s.w} height={s.h} rx={s.rx ?? 0} fill={s.fill ?? '#38bdf8'} stroke={s.stroke} strokeWidth={s.strokeWidth ?? 0} />
+                </g>
+              );
+            }
+            if (s.type === 'circle') {
+              return (
+                <g key={si} transform={tf} opacity={st.opacity}>
+                  <circle cx={0} cy={0} r={s.r} fill={s.fill ?? '#38bdf8'} stroke={s.stroke} strokeWidth={s.strokeWidth ?? 0} />
+                </g>
+              );
+            }
+            if (s.type === 'line') {
+              return (
+                <g key={si} transform={tf} opacity={st.opacity}>
+                  <line x1={s.x1 ?? 0} y1={s.y1 ?? 0} x2={s.x2} y2={s.y2} stroke={s.stroke ?? '#e2e8f0'} strokeWidth={s.strokeWidth ?? 4} />
+                </g>
+              );
+            }
+            if (s.type === 'text') {
+              return (
+                <g key={si} transform={tf} opacity={st.opacity}>
+                  <text
+                    x={0} y={0}
+                    fill={s.fill ?? '#ffffff'}
+                    fontSize={s.fontSize ?? 44}
+                    fontWeight={s.fontWeight ?? 700}
+                    textAnchor={s.textAnchor ?? 'middle'}
+                    dominantBaseline="central"
+                    fontFamily="sans-serif"
+                  >{s.text}</text>
+                </g>
+              );
+            }
+            return null;
+          })}
+        </svg>
+      ) : null}
       {blocks.map((b, idx) => {
         const delay = b.delaySec ?? idx * 0.25;
         if (b.type === 'badge') {

@@ -75,3 +75,84 @@ def test_contact_sheet_audio_and_qa():
         assert k in res
     assert res["qa"]["has_clipping"] is False
     assert isinstance(res["qa"]["black_frames"], list)
+
+
+def test_motion_scene_keyframed_shapes():
+    from core import ffmpeg, paths
+    res = animation.render_scene(
+        engine="remotion",
+        template="MotionScene",
+        props={
+            "bgColor": "#0b0e17",
+            "title": "Pythagoras, by rearrangement",
+            "shapes": [
+                {
+                    "type": "polygon",
+                    "points": [[0, 0], [180, 0], [0, 120]],
+                    "fill": "#2dd4bf",
+                    "animate": [
+                        {"t": 0.0, "x": 300, "y": 400, "rot": 0, "opacity": 1},
+                        {"t": 1.5, "x": 900, "y": 400, "rot": 90, "opacity": 1},
+                    ],
+                },
+                {
+                    "type": "text",
+                    "text": "a²",
+                    "fontSize": 64,
+                    "fill": "#facc15",
+                    "x": 960,
+                    "y": 540,
+                    "animate": [
+                        {"t": 0.0, "opacity": 0},
+                        {"t": 1.0, "opacity": 0},
+                        {"t": 1.8, "opacity": 1},
+                    ],
+                },
+            ],
+        },
+        duration_sec=2.0,
+        out_mp4="work/shapes_test.mp4",
+    )
+    st = timeline.get_job_status(res["job_id"], wait_sec=30)
+    assert st["status"] == "done", st
+    info = ffmpeg.probe(paths.safe("work/shapes_test.mp4"))
+    assert info["width"] == 1920 and info["height"] == 1080
+    assert abs(info["duration"] - 2.0) < 0.2
+
+
+def test_custom3d_keyframes():
+    from core import ffmpeg, paths
+    res = animation.render_scene(
+        engine="3d",
+        template="Custom3D",
+        props={
+            "bg": "#0b1020",
+            "title": "3D Keyframes",
+            "objects": [
+                {
+                    "type": "box",
+                    "color": "#38bdf8",
+                    "animate": [
+                        {"t": 0.0, "position": [-2, 0, 0], "rotation": [0, 0, 0], "scale": 0.8},
+                        {"t": 1.8, "position": [2, 0.5, 0], "rotation": [0, 1.57, 0], "scale": 1.2},
+                    ],
+                },
+                {
+                    "type": "label",
+                    "text": "Target",
+                    "position": [2, 1.8, 0],
+                    "animate": [
+                        {"t": 0.0, "opacity": 0},
+                        {"t": 1.5, "opacity": 1},
+                    ],
+                },
+            ],
+        },
+        duration_sec=2.0,
+        out_mp4="work/custom3d_kf.mp4",
+    )
+    st = timeline.get_job_status(res["job_id"], wait_sec=30)
+    assert st["status"] == "done", st
+    info = ffmpeg.probe(paths.safe("work/custom3d_kf.mp4"))
+    assert info["width"] == 1920 and info["height"] == 1080
+    assert abs(info["duration"] - 2.0) < 0.2
