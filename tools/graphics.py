@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import config
-from core import ffmpeg, paths
+from core import ffmpeg, jobs, paths
 from tools import subtitles as _subtitles
 
 
@@ -66,12 +66,7 @@ def _motion_props(template: str, props: dict, duration_sec: float) -> tuple[str,
     return "MotionScene", {**props, "blocks": blocks, "durationSec": duration_sec}
 
 
-def render_motion_graphic(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
-    """Render a Remotion preset template, or fall back to general MotionScene JSON."""
-    if not 1 <= duration_sec <= 15:
-        raise ValueError("duration_sec must be between 1 and 15")
-    comp_id, payload = _motion_props(template, props, duration_sec)
-    out = paths.new_file(out_mp4)
+def build_motion_graphic(comp_id: str, payload: dict, duration_sec: float, out: Path) -> dict:
     raw = out.with_name(out.stem + "_raw.mp4")
     pf = out.with_suffix(".props.json")
     staged: list[Path] = []
@@ -105,3 +100,15 @@ def render_motion_graphic(template: str, props: dict, duration_sec: float, out_m
             p.unlink(missing_ok=True)
         raw.unlink(missing_ok=True)
     return {"path": paths.rel(out), "duration": duration_sec}
+
+
+def render_motion_graphic(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
+    """Queue a Remotion preset or general MotionScene JSON render in the background. Returns a job_id."""
+    if not 1 <= duration_sec <= 15:
+        raise ValueError("duration_sec must be between 1 and 15")
+    comp_id, payload = _motion_props(template, props, duration_sec)
+    if blocks := payload.get("blocks"):
+        for b in blocks:
+            if b.get("type") == "image" and (src_rel := b.get("src")):
+                paths.safe(src_rel)
+    return {"job_id": jobs.start(build_motion_graphic, comp_id, payload, duration_sec, paths.new_file(out_mp4))}

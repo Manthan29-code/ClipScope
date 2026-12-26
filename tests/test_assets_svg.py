@@ -66,7 +66,7 @@ def test_view_frame_svg_and_concurrent_index():
     from concurrent.futures import ThreadPoolExecutor
     assets.save_svg('<svg width="100" height="100"><circle cx="50" cy="50" r="40" fill="#22d3ee"/></svg>', "prev.svg")
     img = inspect.view_frame("assets/svg/prev.svg")
-    assert img.data
+    assert len(img) == 2 and img[1].type == "image" and img[1].data
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         futs = [pool.submit(assets._record_asset, f"assets/png/p{i}.png", "image", f"item {i}") for i in range(8)]

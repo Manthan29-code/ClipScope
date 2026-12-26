@@ -1,10 +1,12 @@
+import base64
 import io
+import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from PIL import Image as Pil, ImageDraw
-from fastmcp.utilities.types import Image
+from mcp.types import ImageContent, TextContent
 import config
 from core import ffmpeg, paths
 
@@ -70,9 +72,10 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
     return {"path": paths.rel(out), "duration": round(end, 2), "frames": count}
 
 
-def view_frame(image_path: str) -> Image:
+def view_frame(image_path: str) -> list:
     """Show one image (png/jpg/webp/svg, resized to 1280px wide) to the model."""
     src = paths.safe(image_path)
+    rel_p = paths.rel(src)
     if src.suffix.lower() == ".svg":
         svg_text = src.read_text(encoding="utf-8", errors="replace")
         html = (
@@ -90,9 +93,18 @@ def view_frame(image_path: str) -> Image:
             )
             if r.returncode or not pp.exists():
                 raise RuntimeError(r.stderr[-400:] or "Failed to preview SVG")
-            return Image(data=pp.read_bytes(), format="png")
+            raw = pp.read_bytes()
+            return [
+                TextContent(type="text", text=json.dumps({"path": rel_p, "width": 1280, "height": 720})),
+                ImageContent(type="image", data=base64.b64encode(raw).decode("ascii"), mimeType="image/png"),
+            ]
     im = Pil.open(src).convert("RGB")
     im.thumbnail((1280, 1280))
+    w, h = im.size
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=80)
-    return Image(data=buf.getvalue(), format="jpeg")
+    raw = buf.getvalue()
+    return [
+        TextContent(type="text", text=json.dumps({"path": rel_p, "width": w, "height": h})),
+        ImageContent(type="image", data=base64.b64encode(raw).decode("ascii"), mimeType="image/jpeg"),
+    ]

@@ -24,7 +24,7 @@ All **24** tools registered in [server.py](file:///c:/MyProject/ClipScope/server
 | 18 | `render_timeline` | [tools/timeline.py](file:///c:/MyProject/ClipScope/tools/timeline.py) | Job | Pre-validates scenes and runs TTS + edit + mix + subtitles in background. |
 | 19 | `get_job_status` | [tools/timeline.py](file:///c:/MyProject/ClipScope/tools/timeline.py) | Sync | Polls a background `job_id` backed by `workspace/jobs.json`. |
 | 20 | `get_project_state` | [tools/timeline.py](file:///c:/MyProject/ClipScope/tools/timeline.py) | Sync | Returns `timeline.json`, `jobs.json`, `assets_index.json`, and `work/`/`out/` files. |
-| 21 | `render_scene` | [tools/animation.py](file:///c:/MyProject/ClipScope/tools/animation.py) | Sync/Job | Unified renderer for `engine="remotion"`, `"manim"`, or `"3d"`. |
+| 21 | `render_scene` | [tools/animation.py](file:///c:/MyProject/ClipScope/tools/animation.py) | Job | Unified background renderer (`job_id`) for `engine="remotion"`, `"manim"`, or `"3d"`. |
 | 22 | `glb_tool` | [tools/glb.py](file:///c:/MyProject/ClipScope/tools/glb.py) | Sync | Inspects (`action="inspect"`) or edits/recolors (`action="edit"`) `.glb` models. |
 | 23 | `fetch_asset` | [tools/assets.py](file:///c:/MyProject/ClipScope/tools/assets.py) | Sync | Downloads `.png`/`.jpg`/`.webp`/`.svg`/`.glb`/`.gltf` into extension subfolders. |
 | 24 | `manage_asset` | [tools/assets.py](file:///c:/MyProject/ClipScope/tools/assets.py) | Sync | `render_png`, `save_svg`, `edit_svg`, or `rename` assets with `assets_index.json` sync. |

@@ -2,6 +2,8 @@ import asyncio
 import json
 import os
 import re
+import threading
+import time
 import uuid
 from core import ffmpeg, jobs, paths
 from tools import edit, voice, subtitles, graphics, assets
@@ -9,6 +11,7 @@ from tools import edit, voice, subtitles, graphics, assets
 FILE, TRANS = "timeline.json", 0.5
 KEYS = {"video", "start", "end", "text", "voice", "rate", "zoom", "overlay"}
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_TL_LOCK = threading.Lock()
 
 
 def _load() -> dict:
@@ -19,28 +22,37 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     p = paths.safe(FILE, must_exist=False)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(".tmp_timeline.json")
+    tmp = p.with_name(f".tmp_{uuid.uuid4().hex[:6]}_timeline.json")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+    for attempt in range(5):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if attempt == 4:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 def update_scene(scene_id: str = "", changes: dict | None = None,
                  delete: bool = False, clear: bool = False) -> dict:
     """Add/update a scene, delete one (delete=True), or clear all scenes (clear=True) in timeline.json."""
-    if clear:
-        return clear_timeline()
-    if delete:
-        if not scene_id:
-            raise ValueError("scene_id is required when delete=True")
-        return delete_scene(scene_id)
-    changes = changes or {}
-    if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
-        raise ValueError(f"scene_id must be alphanumeric/_/-; allowed keys: {sorted(KEYS)}")
-    data = _load()
-    scene = data["scenes"].setdefault(scene_id, {})
-    scene.update(changes)
-    _save(data)
-    return {scene_id: scene}
+    with _TL_LOCK:
+        if clear:
+            return clear_timeline()
+        if delete:
+            if not scene_id:
+                raise ValueError("scene_id is required when delete=True")
+            return delete_scene(scene_id)
+        changes = changes or {}
+        if not (_NAME_RE.match(scene_id) and set(changes) <= KEYS):
+            raise ValueError(f"scene_id must be alphanumeric/_/-; allowed keys: {sorted(KEYS)}")
+        data = _load()
+        scene = data["scenes"].setdefault(scene_id, {})
+        scene.update(changes)
+        _save(data)
+        return {scene_id: scene}
 
 
 def delete_scene(scene_id: str) -> dict:
