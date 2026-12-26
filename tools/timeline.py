@@ -111,10 +111,11 @@ async def _voice_all(scenes: list[dict], work: str) -> list[dict]:
     return voices
 
 
-def build_with_tts(name: str, scenes: list[dict], work: str, bgm_path: str | None, burn: bool) -> dict:
+def build_with_tts(name: str, scenes: list[dict], work: str, bgm_path: str | None,
+                   burn: bool, sync_to_tts: bool = False) -> dict:
     jobs.set_current_stage("tts")
     voices = asyncio.run(_voice_all(scenes, work))
-    return build(name, scenes, voices, work, bgm_path, burn)
+    return build(name, scenes, voices, work, bgm_path, burn, sync_to_tts=sync_to_tts)
 
 
 def _rate_multiplier(rate: str | None) -> float:
@@ -181,10 +182,14 @@ def _preflight_validate(items: list[tuple[str, dict]]) -> dict:
             "estimated_speech_sec": round(est_speech, 2),
         })
 
+    projected = sum(max(r["clip_duration_sec"], r["estimated_speech_sec"]) for r in scene_reports)
+    if len(scene_reports) > 1:
+        projected = max(0.0, projected - (len(scene_reports) - 1) * TRANS)
     return {
         "valid": len(errors) == 0,
         "total_clip_duration_sec": round(total_clip_dur, 2),
         "estimated_speech_duration_sec": round(total_speech_dur, 2),
+        "projected_final_duration_sec": round(projected, 2),
         "scenes": scene_reports,
         "errors": errors,
         "warnings": warnings,
@@ -192,14 +197,16 @@ def _preflight_validate(items: list[tuple[str, dict]]) -> dict:
 
 
 def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True,
-                    dry_run: bool = False) -> dict:
-    """Queue TTS + full video render in the background, or validate first with dry_run=True."""
+                    dry_run: bool = False, sync_to_tts: bool = False) -> dict:
+    """Queue TTS + full video render in the background, or validate first with dry_run=True.
+    Set sync_to_tts=True to freeze-pad short clips to match actual TTS duration without stretching video."""
     items = sorted(_load()["scenes"].items())
     if not _NAME_RE.match(name) or len(items) < 1:
         if dry_run:
             return {
                 "valid": False, "total_clip_duration_sec": 0.0, "estimated_speech_duration_sec": 0.0,
-                "scenes": [], "errors": ["Give a valid name (letters, numbers, _ or -) and add scenes first"],
+                "projected_final_duration_sec": 0.0, "scenes": [],
+                "errors": ["Give a valid name (letters, numbers, _ or -) and add scenes first"],
                 "warnings": [],
             }
         raise ValueError("Give a valid name (letters, numbers, _ or -) and add scenes first")
@@ -210,21 +217,22 @@ def render_timeline(name: str, bgm_path: str | None = None, burn: bool = True,
         raise ValueError("Invalid scenes in timeline.json: " + "; ".join(report["errors"]))
     scenes = [s for _, s in items]
     work = f"work/{name}_{uuid.uuid4().hex[:6]}"
-    res = {"job_id": jobs.start(build_with_tts, name, scenes, work, bgm_path, burn)}
+    res = {"job_id": jobs.start(build_with_tts, name, scenes, work, bgm_path, burn, sync_to_tts)}
     if report["warnings"]:
         res["warnings"] = report["warnings"]
     return res
 
 
-def build(name, scenes, voices, work, bgm_path, burn) -> dict:
+def build(name, scenes, voices, work, bgm_path, burn, sync_to_tts: bool = False) -> dict:
     clips, schedule, start = [], [], 0.0
     for i, (s, v) in enumerate(zip(scenes, voices)):
         jobs.set_current_stage(f"encode_c{i}")
         target = ffmpeg.on_frame(v["duration"] + TRANS + 0.2)   # pad > transition
         s_start = float(s["start"]) if s.get("start") is not None else 0.0
         s_end = float(s["end"]) if s.get("end") is not None else ffmpeg.probe(paths.safe(s["video"]))["duration"]
+        kw = {"freeze_pad": True} if sync_to_tts else {}
         c = edit.trim_and_speed_clip(s["video"], s_start, s_end, f"{work}/c{i}.mp4",
-                                     target_duration=target)
+                                     target_duration=target, **kw)
         clip_path, clip_dur = c["path"], c["duration"]
         if z := s.get("zoom"):
             z_start = max(0.0, z.get("start", 0.0))
@@ -257,13 +265,24 @@ def build(name, scenes, voices, work, bgm_path, burn) -> dict:
     return {**final, "subtitles": srt}
 
 
-def get_job_status(job_id: str, wait_sec: float = 0.0) -> dict:
-    """Check a background render. Set wait_sec (0-30s) to wait for completion before returning."""
+def get_job_status(job_id: str = "", wait_sec: float = 0.0,
+                   job_ids: list[str] | None = None) -> dict:
+    """Check one (job_id) or many (job_ids) background renders. Set wait_sec (0-30s) to wait for completion."""
     wait_sec = max(0.0, min(30.0, float(wait_sec)))
+    deadline = time.monotonic() + wait_sec
+    if job_ids is not None:
+        ids = [str(j) for j in job_ids if j]
+        statuses = {j: jobs.status(j) for j in ids}
+        while wait_sec > 0.0 and any(s.get("status") in ("queued", "running") for s in statuses.values()):
+            rem = deadline - time.monotonic()
+            if rem <= 0.0:
+                break
+            time.sleep(min(1.5, rem))
+            statuses = {j: jobs.status(j) for j in ids}
+        return statuses
     st = jobs.status(job_id)
     if wait_sec <= 0.0 or st.get("status") not in ("queued", "running"):
         return st
-    deadline = time.monotonic() + wait_sec
     while time.monotonic() < deadline:
         time.sleep(min(1.5, max(0.0, deadline - time.monotonic())))
         st = jobs.status(job_id)

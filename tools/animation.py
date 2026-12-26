@@ -328,3 +328,128 @@ def render_scene(engine: str, template: str, props: dict, out_mp4: str,
             return render_3d_showcase(template, shot, duration_sec, out_mp4)
         return render_3d_scene(template, props, duration_sec, out_mp4)
     raise ValueError("engine must be 'remotion', 'manim', or '3d'")
+
+
+_TEMPLATE_SCHEMAS: dict[tuple[str, str], dict] = {
+    ("3d", "Custom3D"): {
+        "required": [],
+        "optional": ["bg", "title", "camera", "road", "objects", "packets"],
+        "types": {
+            "bg": "hex color string",
+            "title": "string (top overlay)",
+            "camera": "{from: [x,y,z], to: [x,y,z]}",
+            "road": "{enabled: bool, speed: number, y: number, axis: 'x'|'z', color: str, dashColor: str}",
+            "packets": "[{from: [x,y,z], to: [x,y,z], color: str, speed: number}]",
+            "objects": "[{type: 'box'|'sphere'|'cylinder'|'torus'|'cone'|'plane'|'glb'|'label', position: [x,y,z], rotation: [rx,ry,rz], scale: number|[x,y,z], opacity: number, color: str, emissive: str, metalness: number, roughness: number, spin: number|[rx,ry,rz], move: [vx,vy,vz], bob: number|{axis,amp,freq}, animate: [{t, position, rotation, scale, opacity, easing}], model: str, screenshot: str, text: str, size: number}]",
+        },
+        "example_props": {
+            "bg": "#0b1020",
+            "title": "3D Scene",
+            "camera": {"from": [0, 1.5, 7], "to": [1.5, 1.5, 6]},
+            "objects": [
+                {"type": "torus", "color": "#38bdf8", "spin": [0, 0, 2], "animate": [{"t": 0, "position": [-2, 0, 0], "scale": 0.8}, {"t": 3, "position": [0, 0.5, 0], "scale": 1.2}]},
+                {"type": "label", "text": "f1", "position": [0, 1.6, 0]},
+            ],
+            "packets": [{"from": [-2, 0, 0], "to": [2, 0, 0], "color": "#22d3ee", "speed": 1.0}],
+        },
+    },
+    ("remotion", "MotionScene"): {
+        "required": [],
+        "optional": ["bgColor", "accentColor", "layout", "blocks", "shapes", "title", "subtitle"],
+        "types": {
+            "bgColor": "6-digit hex color (#0f121c)",
+            "accentColor": "6-digit hex color (#6366f1)",
+            "layout": "'center' | 'left'",
+            "blocks": "[{type: 'badge'|'heading'|'subtitle'|'bullets'|'stat'|'code'|'cta'|'image'|'split', delaySec?: number, ...}] (image supports width, height, maxHeight, fullBleed)",
+            "shapes": "[{type: 'polygon'|'rect'|'circle'|'line'|'text', fill?, stroke?, strokeWidth?, x?, y?, rot?, scale?, opacity?, animate?: [{t, x, y, rot, scale, opacity, easing}]}]",
+        },
+        "example_props": {
+            "bgColor": "#0b0e17",
+            "title": "Animated 2D Canvas",
+            "shapes": [{"type": "polygon", "points": [[0, 0], [160, 0], [0, 120]], "fill": "#2dd4bf", "animate": [{"t": 0, "x": 300, "y": 400, "rot": 0}, {"t": 2, "x": 900, "y": 400, "rot": 90}]}],
+        },
+    },
+    ("manim", "SystemDesign"): {
+        "required": ["nodes", "flow"],
+        "optional": ["title"],
+        "types": {
+            "title": "string (max 50 chars)",
+            "nodes": "[{id: str, label: str, col: 0..4, row: 0..2, type?: 'client'|'service'|'database'|'cache'|'queue'}]",
+            "flow": "[{path: [node_id, ...], label?: str}] (1-8 steps, 2-6 nodes per path)",
+        },
+        "example_props": {
+            "title": "Cache-Aside",
+            "nodes": [{"id": "app", "label": "API", "type": "client", "col": 0, "row": 1}, {"id": "db", "label": "DB", "type": "database", "col": 3, "row": 1}],
+            "flow": [{"path": ["app", "db"], "label": "Query"}],
+        },
+    },
+    ("manim", "Flowchart"): {
+        "required": ["steps"],
+        "optional": [],
+        "types": {"steps": "list of 2-7 short strings (max 40 chars each)"},
+        "example_props": {"steps": ["Pick Period T", "Compute Harmonics", "Sum Waves"]},
+    },
+    ("remotion", "Intro"): {
+        "required": ["title"],
+        "optional": ["subtitle", "accent"],
+        "types": {"title": "string", "subtitle": "string", "accent": "hex color"},
+        "example_props": {"title": "Fourier Series", "subtitle": "Building Waves from Circles"},
+    },
+    ("remotion", "Outro"): {
+        "required": ["title"],
+        "optional": ["subtitle", "cta"],
+        "types": {"title": "string", "subtitle": "string", "cta": "string"},
+        "example_props": {"title": "Thanks for Watching", "subtitle": "Subscribe for More"},
+    },
+    ("remotion", "CodeBlock"): {
+        "required": ["code"],
+        "optional": ["title", "language", "highlightLine"],
+        "types": {"code": "multiline string", "title": "string", "language": "string", "highlightLine": "1-based int"},
+        "example_props": {"title": "Square Wave Sum", "language": "python", "code": "for k in range(1, 30, 2):\n    y += np.sin(k * x) / k"},
+    },
+    ("remotion", "BulletList"): {
+        "required": ["title", "items"],
+        "optional": ["accent"],
+        "types": {"title": "string", "items": "list of strings", "accent": "hex color"},
+        "example_props": {"title": "Key Takeaways", "items": ["Pure sines", "Odd harmonics", "Any periodic wave"]},
+    },
+    ("remotion", "FeatureCard"): {"required": ["title", "description"], "optional": ["badge"], "types": {"title": "str", "description": "str", "badge": "str"}, "example_props": {"title": "Fast Sync", "description": "Auto voice alignment", "badge": "NEW"}},
+    ("remotion", "StatCounter"): {"required": ["value", "label"], "optional": ["suffix"], "types": {"value": "number", "label": "str", "suffix": "str"}, "example_props": {"value": 98, "suffix": "%", "label": "Accuracy"}},
+    ("remotion", "SplitCompare"): {"required": ["leftTitle", "leftItems", "rightTitle", "rightItems"], "optional": [], "types": {"leftTitle": "str", "leftItems": "list[str]", "rightTitle": "str", "rightItems": "list[str]"}, "example_props": {"leftTitle": "Before", "leftItems": ["Slow"], "rightTitle": "After", "rightItems": ["Fast"]}},
+    ("remotion", "CallToAction"): {"required": ["title"], "optional": ["subtitle", "buttonText"], "types": {"title": "str", "subtitle": "str", "buttonText": "str"}, "example_props": {"title": "Try ClipScope", "subtitle": "Build videos from prompts"}},
+    ("manim", "BubbleSort"): {"required": ["values"], "optional": [], "types": {"values": "2-10 ints (0..999)"}, "example_props": {"values": [5, 2, 8, 1, 6]}},
+    ("manim", "BinaryTree"): {"required": ["values"], "optional": [], "types": {"values": "2-12 ints (0..999)"}, "example_props": {"values": [50, 30, 70, 20, 40]}},
+    ("manim", "GraphBFS"): {"required": ["nodes", "edges"], "optional": [], "types": {"nodes": "2-10 short strings", "edges": "list of [a, b] pairs"}, "example_props": {"nodes": ["A", "B", "C"], "edges": [["A", "B"], ["B", "C"]]}},
+    ("3d", "GlbShowcase"): {"required": ["model"], "optional": ["title", "bg", "rotation", "animateMeshes", "playAnimation", "road"], "types": {"model": "workspace .glb/.gltf path", "animateMeshes": "{pattern: {axis, speed}}", "playAnimation": "bool|str|int"}, "example_props": {"model": "assets/glb/car.glb", "title": "3D Model", "rotation": True}},
+    ("3d", "LaptopShowcase"): {"required": ["screenshot"], "optional": ["title", "bg"], "types": {"screenshot": "workspace image path"}, "example_props": {"screenshot": "assets/png/dash.png", "title": "Dashboard"}},
+    ("3d", "ServerRack3D"): {"required": [], "optional": ["nodes", "title", "bg"], "types": {"nodes": "int (1..8)", "title": "str", "bg": "hex color"}, "example_props": {"nodes": 4, "title": "API Cluster"}},
+    ("3d", "FloatingCards3D"): {"required": ["screenshots"], "optional": ["title", "bg"], "types": {"screenshots": "list of 1-4 image paths"}, "example_props": {"screenshots": ["assets/png/c1.png", "assets/png/c2.png"], "title": "Stages"}},
+    ("3d", "PhoneRotate"): {"required": ["screenshot"], "optional": [], "types": {"screenshot": "workspace image path"}, "example_props": {"screenshot": "assets/png/app.png"}},
+    ("3d", "FloatingScreen"): {"required": ["screenshot"], "optional": [], "types": {"screenshot": "workspace image path"}, "example_props": {"screenshot": "assets/png/screen.png"}},
+}
+
+
+def describe_template(engine: str = "", template: str = "") -> dict:
+    """List available render_scene engines/templates, or return exact prop schema + working example for one template."""
+    from tools import graphics
+    catalog = {
+        "remotion": sorted(graphics.TEMPLATES | {"MotionScene"}),
+        "manim": ["BubbleSort", "BinaryTree", "GraphBFS", "Flowchart", "SystemDesign"],
+        "3d": sorted(SHOWCASES | SCENES_3D),
+    }
+    if not engine and not template:
+        return {"engines": catalog}
+    if engine and not template:
+        if engine not in catalog:
+            raise ValueError(f"engine must be one of {sorted(catalog)}")
+        return {"engine": engine, "templates": catalog[engine]}
+    if not engine and template:
+        matches = [e for (e, t) in _TEMPLATE_SCHEMAS if t == template]
+        if len(matches) == 1:
+            engine = matches[0]
+        else:
+            raise ValueError(f"Specify engine ({sorted(catalog)}) for template '{template}'")
+    key = (engine, template)
+    if key not in _TEMPLATE_SCHEMAS:
+        raise ValueError(f"Unknown template '{template}' for engine '{engine}'. Available: {catalog.get(engine, [])}")
+    return {"engine": engine, "template": template, **_TEMPLATE_SCHEMAS[key]}

@@ -4,7 +4,7 @@ from tools import animation, assets, audio_analysis, edit, glb, graphics, subtit
 
 
 def test_consolidated_tool_count():
-    assert len(server.TOOLS) == 24
+    assert len(server.TOOLS) == 25
 
 
 def test_apply_overlay_handles_srt_and_png():
@@ -75,6 +75,7 @@ def test_contact_sheet_audio_and_qa():
         assert k in res
     assert res["qa"]["has_clipping"] is False
     assert isinstance(res["qa"]["black_frames"], list)
+    assert "motion_pct" in res["qa"] and isinstance(res["qa"]["is_static"], bool)
 
 
 def test_motion_scene_keyframed_shapes():
@@ -209,3 +210,35 @@ def test_manim_flowchart_honors_duration_sec():
     assert st["status"] == "done", st
     info = ffmpeg.probe(paths.safe("work/flow_8s.mp4"))
     assert info["duration"] >= 7.5
+
+
+def test_describe_template_batch_poll_and_projected_duration(monkeypatch):
+    from core import jobs
+    all_t = animation.describe_template()
+    assert set(all_t["engines"]) == {"remotion", "manim", "3d"}
+    c3d = animation.describe_template("3d", "Custom3D")
+    assert "objects" in c3d["optional"] and "example_props" in c3d
+
+    with pytest.raises(ValueError, match="unknown keys.*pos"):
+        animation.render_scene(
+            engine="3d", template="Custom3D",
+            props={"objects": [{"type": "box", "pos": [1, 0, 0]}]},
+            duration_sec=3.0, out_mp4="work/bad_pos.mp4",
+        )
+
+    calls = {"n": 0}
+    def fake_status(jid):
+        calls["n"] += 1
+        return {"job_id": jid, "status": "done" if calls["n"] >= 3 else "running"}
+    monkeypatch.setattr(jobs, "status", fake_status)
+    monkeypatch.setattr(timeline.time, "sleep", lambda _: None)
+    batch = timeline.get_job_status(job_ids=["j1", "j2"], wait_sec=5)
+    assert set(batch) == {"j1", "j2"}
+    assert batch["j1"]["status"] == "done" and batch["j2"]["status"] == "done"
+
+    timeline.update_scene(clear=True, scenes={
+        "s01": {"video": "raw.mp4", "start": 0, "end": 1.5, "text": "one two three four five"},
+    })
+    rep = timeline.render_timeline("proj_test", dry_run=True)
+    assert "projected_final_duration_sec" in rep
+    assert any("s01" in w for w in rep["warnings"])

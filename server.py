@@ -9,12 +9,13 @@ for d in ("raw", "work", "out", "assets", "assets/png", "assets/svg", "assets/jp
 INSTRUCTIONS = (
     "ClipScope local video studio. Key routing: "
     "Use get_project_state() first to inspect timeline.json, jobs, and assets_index. "
+    "Use describe_template(engine, template) before calling render_scene on unfamiliar templates (e.g. Custom3D, MotionScene, SystemDesign). "
     "Use contact_sheet(..., include_audio=True, qa_check=True) for all-in-one video/audio/QA inspection. "
     "Use manage_asset(action='render_png'|'save_svg'|'edit_svg'|'rename') for HTML/SVG/asset creation and edits. "
     "Use render_scene(engine='remotion'|'manim'|'3d') for motion graphics, diagrams, and 3D scenes. "
     "Use apply_overlay for both PNG overlays and burning .srt subtitles. "
     "Use update_scene(..., scenes={...}, delete=True|clear=True) to manage timeline.json, "
-    "render_timeline(..., dry_run=True) to pre-flight check, and get_job_status(..., wait_sec=15) to poll."
+    "render_timeline(..., dry_run=True, sync_to_tts=True) to pre-flight check, and get_job_status(..., job_ids=[...], wait_sec=15) to poll."
 )
 mcp = FastMCP("ClipScope", instructions=INSTRUCTIONS, mask_error_details=False)
 
@@ -29,7 +30,7 @@ TOOLS = [
     graphics.apply_overlay,                                                      # Subtitles & Overlays (3)
     timeline.update_scene, timeline.render_timeline,
     timeline.get_job_status, timeline.get_project_state,                         # Timeline (4)
-    animation.render_scene,                                                      # Motion, Manim & 3D (1)
+    animation.describe_template, animation.render_scene,                       # Motion, Manim & 3D (2)
     glb.glb_tool,                                                                # GLB Inspect & Edit (1)
     assets.fetch_asset, assets.manage_asset,                                     # Assets & SVG (2)
 ]

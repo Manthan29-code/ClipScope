@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from PIL import Image as Pil, ImageDraw
+from PIL import Image as Pil, ImageChops, ImageDraw
 from mcp.types import ImageContent, TextContent
 import config
 from core import ffmpeg, paths
@@ -91,7 +91,7 @@ def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float
 
 
 def _run_qa_checks(src: Path, has_audio: bool) -> dict:
-    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src), "-vf", "blackdetect=d=0.3:pix_th=0.10"]
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src), "-vf", "blackdetect=d=1.5:pix_th=0.10"]
     if has_audio:
         cmd += ["-af", "volumedetect"]
     else:
@@ -125,6 +125,7 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
     draw = ImageDraw.Draw(sheet)
     count = 0
     timeline_ocr = []
+    gray_frames = []
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(16):
             t, f = start_sec + step * (i + 0.5), Path(tmp) / f"{i}.jpg"
@@ -136,6 +137,8 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
             if ocr_texts:
                 timeline_ocr.append({"t": round(t, 1), "text": ocr_texts})
             im = Pil.open(f)
+            if qa_check:
+                gray_frames.append(im.convert("L").resize((160, 90)))
             im.thumbnail((400, 225))
             x, y = (i % 4) * 400, (i // 4) * 225
             sheet.paste(im, (x, y))
@@ -164,7 +167,18 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
             if k in a_res
         }
     if qa_check:
-        result["qa"] = _run_qa_checks(src, info["has_audio"])
+        qa = _run_qa_checks(src, info["has_audio"])
+        if len(gray_frames) >= 2:
+            diffs = []
+            for a, b in zip(gray_frames, gray_frames[1:]):
+                d_bytes = ImageChops.difference(a, b).tobytes()
+                diffs.append((sum(d_bytes) / len(d_bytes)) / 255.0 * 100.0)
+            motion_pct = round(sum(diffs) / len(diffs), 2)
+        else:
+            motion_pct = 0.0
+        qa["motion_pct"] = motion_pct
+        qa["is_static"] = motion_pct < 0.2
+        result["qa"] = qa
     return result
 
 

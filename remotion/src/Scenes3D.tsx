@@ -46,9 +46,9 @@ const useTexture = (name?: string) => {
 const TitleOverlay: React.FC<{title?: string}> = ({title}) =>
   title ? (
     <div style={{
-      position: 'absolute', bottom: 56, left: 80, right: 80, textAlign: 'center',
-      color: 'white', fontFamily: 'sans-serif', fontSize: 48, fontWeight: 700,
-      textShadow: '0 4px 24px rgba(0,0,0,0.7)', pointerEvents: 'none',
+      position: 'absolute', top: 44, left: 80, right: 80, textAlign: 'center',
+      color: '#f8fafc', fontFamily: 'sans-serif', fontSize: 48, fontWeight: 700,
+      textShadow: '0 4px 24px rgba(0,0,0,0.85)', pointerEvents: 'none',
     }}>
       {title}
     </div>
@@ -464,21 +464,32 @@ const Label3D: React.FC<{text: string; color?: string; size?: number; pos: [numb
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.font = 'bold 84px sans-serif';
+      ctx.font = 'bold 80px sans-serif';
+      const tw = Math.min(canvas.width - 80, ctx.measureText(text).width);
+      const pw = Math.max(220, tw + 96);
+      const ph = 140;
+      const px = (canvas.width - pw) / 2;
+      const py = (canvas.height - ph) / 2;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 36);
+      ctx.fill();
+      ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = color;
-      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 96);
     }
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }, [text, color]);
   return (
-    <mesh position={pos}>
-      <planeGeometry args={[size * 8, size * 2]} />
-      <meshBasicMaterial map={tex} transparent opacity={opacity} toneMapped={false} />
-    </mesh>
+    <sprite position={pos} scale={[size * 8, size * 2, 1]}>
+      <spriteMaterial map={tex} transparent opacity={opacity} toneMapped={false} depthTest={false} />
+    </sprite>
   );
 };
 

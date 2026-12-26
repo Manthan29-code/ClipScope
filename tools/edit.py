@@ -3,14 +3,15 @@ from core import ffmpeg, paths
 
 
 def trim_and_speed_clip(video_path: str, start_sec: float, end_sec: float, out_mp4: str,
-                        speed: float = 1.0, target_duration: float | None = None) -> dict:
+                        speed: float = 1.0, target_duration: float | None = None,
+                        freeze_pad: bool = False) -> dict:
     """Cut a range and change speed. With target_duration the clip is fitted to that length."""
     src, out = paths.safe(video_path), paths.new_file(out_mp4)
     info, length = ffmpeg.probe(src), end_sec - start_sec
     if length <= 0:
         raise ValueError("end_sec must be after start_sec")
     if target_duration:                      # fit video to narration
-        speed = min(1.5, max(0.75, length / target_duration))
+        speed = 1.0 if (freeze_pad and length < target_duration) else min(1.5, max(0.75, length / target_duration))
     if not 0.5 <= speed <= 8:
         raise ValueError("speed must be between 0.5 and 8")
     dur = ffmpeg.on_frame(target_duration or length / speed)
