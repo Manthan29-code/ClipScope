@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +12,45 @@ import config
 from core import ffmpeg, paths
 
 REMOTION = Path(__file__).resolve().parents[1] / "remotion"
+_OCR_ENGINE = None
+
+
+def _get_ocr():
+    global _OCR_ENGINE
+    if _OCR_ENGINE is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            _OCR_ENGINE = RapidOCR()
+        except ImportError:
+            _OCR_ENGINE = False
+    return _OCR_ENGINE or None
+
+
+def _ocr_image(img_path: Path, max_items: int = 25) -> list[dict]:
+    ocr = _get_ocr()
+    if ocr is None:
+        return []
+    result, _ = ocr(str(img_path))
+    if not result:
+        return []
+    items = []
+    for box, text, conf in result[:max_items]:
+        if float(conf) < 0.45 or not str(text).strip():
+            continue
+        cx = int(round(sum(pt[0] for pt in box) / 4))
+        cy = int(round(sum(pt[1] for pt in box) / 4))
+        items.append({"text": str(text).strip(), "x": cx, "y": cy})
+    return items
+
+
+def _detect_scene_changes(src: Path, threshold: float = 0.25) -> list[float]:
+    r = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src),
+         "-vf", f"select='gt(scene,{threshold})',showinfo", "-f", "null", "-"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )
+    times = [round(float(m.group(1)), 1) for m in re.finditer(r"pts_time:([0-9.]+)", r.stderr)]
+    return times[:30]
 
 MEDIA = {".mp4", ".mov", ".mkv", ".mp3", ".wav", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".glb", ".gltf"}
 
@@ -46,13 +86,14 @@ def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float
 
 
 def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None = None) -> dict:
-    """Save one 4x4 grid of timestamped frames to work/ and return its path (inspect with view_frame)."""
+    """Save one 4x4 grid of timestamped frames to work/ and return path, scene changes, and per-frame OCR."""
     src = paths.safe(video_path)
     end = end_sec or ffmpeg.probe(src)["duration"]
     step = (end - start_sec) / 16
     sheet = Pil.new("RGB", (1600, 900), "black")
     draw = ImageDraw.Draw(sheet)
     count = 0
+    timeline_ocr = []
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(16):
             t, f = start_sec + step * (i + 0.5), Path(tmp) / f"{i}.jpg"
@@ -60,6 +101,9 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
             if not f.exists():
                 continue
             count += 1
+            ocr_texts = [item["text"] for item in _ocr_image(f, max_items=8)]
+            if ocr_texts:
+                timeline_ocr.append({"t": round(t, 1), "text": ocr_texts})
             im = Pil.open(f)
             im.thumbnail((400, 225))
             x, y = (i % 4) * 400, (i // 4) * 225
@@ -69,11 +113,17 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
     out = paths.safe(f"work/contact_{src.stem}.jpg", must_exist=False)
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out, "JPEG", quality=85)
-    return {"path": paths.rel(out), "duration": round(end, 2), "frames": count}
+    return {
+        "path": paths.rel(out),
+        "duration": round(end, 2),
+        "frames": count,
+        "scene_changes_sec": _detect_scene_changes(src),
+        "timeline_ocr": timeline_ocr,
+    }
 
 
 def view_frame(image_path: str) -> list:
-    """Show one image (png/jpg/webp/svg, resized to 1280px wide) to the model."""
+    """Show one image (png/jpg/webp/svg) to the model, including OCR text and (x, y) coordinates."""
     src = paths.safe(image_path)
     rel_p = paths.rel(src)
     if src.suffix.lower() == ".svg":
@@ -94,17 +144,23 @@ def view_frame(image_path: str) -> list:
             if r.returncode or not pp.exists():
                 raise RuntimeError(r.stderr[-400:] or "Failed to preview SVG")
             raw = pp.read_bytes()
+            ocr_items = _ocr_image(pp, max_items=30)
             return [
-                TextContent(type="text", text=json.dumps({"path": rel_p, "width": 1280, "height": 720})),
+                TextContent(type="text", text=json.dumps({"path": rel_p, "width": 1280, "height": 720, "ocr": ocr_items})),
                 ImageContent(type="image", data=base64.b64encode(raw).decode("ascii"), mimeType="image/png"),
             ]
+    ocr_items = _ocr_image(src, max_items=30)
     im = Pil.open(src).convert("RGB")
+    orig_w, orig_h = im.size
     im.thumbnail((1280, 1280))
     w, h = im.size
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=80)
     raw = buf.getvalue()
     return [
-        TextContent(type="text", text=json.dumps({"path": rel_p, "width": w, "height": h})),
+        TextContent(type="text", text=json.dumps({
+            "path": rel_p, "width": w, "height": h,
+            "orig_width": orig_w, "orig_height": orig_h, "ocr": ocr_items,
+        })),
         ImageContent(type="image", data=base64.b64encode(raw).decode("ascii"), mimeType="image/jpeg"),
     ]
