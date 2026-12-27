@@ -256,3 +256,30 @@ def test_describe_template_batch_poll_and_projected_duration(monkeypatch):
     rep = timeline.render_timeline("proj_test", dry_run=True)
     assert "projected_final_duration_sec" in rep
     assert any("s01" in w for w in rep["warnings"])
+
+
+def test_motion_scene_inline_svg_animation():
+    from tools import inspect
+    svg = (
+        '<svg viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">'
+        '<style>@keyframes slide { from { transform: translateX(0px); } to { transform: translateX(500px); } } '
+        '.box { animation: slide 2s linear forwards; }</style>'
+        '<rect width="800" height="400" fill="#0b0e17"/>'
+        '<rect class="box" x="40" y="120" width="160" height="160" rx="20" fill="#38bdf8"/>'
+        '</svg>'
+    )
+    saved = assets.manage_asset("save_svg", "anim_box.svg", content=svg)
+    res = animation.render_scene(
+        engine="remotion",
+        template="MotionScene",
+        props={"bgColor": "#0b0e17", "blocks": [{"type": "image", "src": saved["path"]}]},
+        duration_sec=2.0,
+        out_mp4="work/svg_anim.mp4",
+    )
+    for _ in range(3):
+        st = timeline.get_job_status(res["job_id"], wait_sec=30)
+        if st["status"] not in ("queued", "running"):
+            break
+    assert st["status"] == "done", st
+    qa = inspect.contact_sheet("work/svg_anim.mp4", qa_check=True)["qa"]
+    assert qa["is_static"] is False and qa["motion_pct"] > 0.2

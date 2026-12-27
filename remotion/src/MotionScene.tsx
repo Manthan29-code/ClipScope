@@ -1,5 +1,8 @@
-import React from 'react';
-import {AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {
+  AbsoluteFill, Img, continueRender, delayRender,
+  interpolate, spring, staticFile, useCurrentFrame, useVideoConfig,
+} from 'remotion';
 
 export type Block =
   | {type: 'badge'; text: string; delaySec?: number}
@@ -77,6 +80,61 @@ function evalKeyframes(s: Shape, tSec: number) {
   }
   return last;
 }
+
+const InlineSvg: React.FC<{src: string; style: React.CSSProperties}> = ({src, style}) => {
+  const [markup, setMarkup] = useState<string | null>(null);
+  const [handle] = useState(() => delayRender('Loading SVG'));
+  const ref = useRef<HTMLDivElement>(null);
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(src)
+      .then((r) => r.text())
+      .then((txt) => {
+        if (!cancelled) {
+          setMarkup(txt);
+          continueRender(handle);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMarkup('');
+          continueRender(handle);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, handle]);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const svgEl = el.querySelector('svg');
+    if (svgEl) {
+      svgEl.style.width = '100%';
+      svgEl.style.height = '100%';
+      svgEl.style.maxWidth = '100%';
+      svgEl.style.maxHeight = '100%';
+    }
+    const ms = (frame / fps) * 1000;
+    el.getAnimations({subtree: true}).forEach((a) => {
+      a.pause();
+      a.currentTime = ms;
+    });
+    void el.getBoundingClientRect();
+  }, [frame, fps, markup]);
+
+  return (
+    <div
+      ref={ref}
+      style={{...style, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden'}}
+      dangerouslySetInnerHTML={markup ? {__html: markup} : undefined}
+    />
+  );
+};
 
 const Anim: React.FC<{delaySec?: number; children: React.ReactNode}> = ({delaySec = 0, children}) => {
   const frame = useCurrentFrame();
@@ -265,19 +323,21 @@ export const MotionScene: React.FC<MotionSceneProps> = ({
         }
         if (b.type === 'image' && b.src) {
           const big = isSoloImage || b.fullBleed;
+          const imgStyle: React.CSSProperties = {
+            width: big ? (b.width ?? 1760) : undefined,
+            height: big ? (b.maxHeight ?? b.height ?? 940) : undefined,
+            maxWidth: b.width ?? (big ? 1760 : 900),
+            maxHeight: b.maxHeight ?? b.height ?? (big ? 940 : 520),
+            objectFit: 'contain',
+            borderRadius: 16,
+          };
           return (
             <Anim key={idx} delaySec={delay}>
-              <Img
-                src={staticFile(b.src)}
-                style={{
-                  width: big ? (b.width ?? 1760) : undefined,
-                  height: big ? (b.maxHeight ?? b.height ?? 940) : undefined,
-                  maxWidth: b.width ?? (big ? 1760 : 900),
-                  maxHeight: b.maxHeight ?? b.height ?? (big ? 940 : 520),
-                  objectFit: 'contain',
-                  borderRadius: 16,
-                }}
-              />
+              {b.src.toLowerCase().endsWith('.svg') ? (
+                <InlineSvg src={staticFile(b.src)} style={imgStyle} />
+              ) : (
+                <Img src={staticFile(b.src)} style={imgStyle} />
+              )}
             </Anim>
           );
         }
