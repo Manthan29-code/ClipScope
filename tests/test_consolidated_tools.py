@@ -4,7 +4,7 @@ from tools import animation, assets, audio_analysis, edit, glb, graphics, subtit
 
 
 def test_consolidated_tool_count():
-    assert len(server.TOOLS) == 25
+    assert len(server.TOOLS) == 26
 
 
 def test_apply_overlay_handles_srt_and_png():
@@ -283,3 +283,28 @@ def test_motion_scene_inline_svg_animation():
     assert st["status"] == "done", st
     qa = inspect.contact_sheet("work/svg_anim.mp4", qa_check=True)["qa"]
     assert qa["is_static"] is False and qa["motion_pct"] > 0.2
+
+
+def test_workspace_skills_discovery_and_sandbox():
+    import config
+    from tools import skills
+    sdir = config.ROOT / "skills" / "math-proofs"
+    (sdir / "references").mkdir(parents=True, exist_ok=True)
+    (sdir / "scripts").mkdir(parents=True, exist_ok=True)
+    (sdir / "SKILL.md").write_text("---\nname: math-proofs\ndescription: Animate geometry proofs\n---\nUse MotionScene shapes.\n", encoding="utf-8")
+    (sdir / "references" / "guide.md").write_text("Triangles guide", encoding="utf-8")
+    (sdir / "scripts" / "calc.py").write_text("print(1)", encoding="utf-8")
+
+    listing = skills.get_skill()["skills"]
+    assert any(s["folder"] == "math-proofs" and "geometry" in s["description"] for s in listing)
+    loaded = skills.get_skill("math-proofs")
+    assert "Use MotionScene shapes." in loaded["content"]
+    assert loaded["references"] == ["references/guide.md"]
+    assert loaded["scripts"] == ["scripts/calc.py"]
+    assert skills.get_skill("math-proofs", "references/guide.md")["content"] == "Triangles guide"
+    assert "math-proofs" in skills.summary_line()
+
+    with pytest.raises(ValueError):
+        skills.get_skill("../outside")
+    with pytest.raises(ValueError):
+        skills.get_skill("math-proofs", "../../server.py")
