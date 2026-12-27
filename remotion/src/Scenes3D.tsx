@@ -384,6 +384,7 @@ export type Custom3DProps = {
   bg?: string;
   title?: string;
   camera?: {from?: [number, number, number]; to?: [number, number, number]};
+  autoFit?: boolean;
   road?: RoadProps;
   objects?: CustomObj[];
   packets?: CustomPacket[];
@@ -562,20 +563,87 @@ const CustomItem: React.FC<{obj: CustomObj; t: number}> = ({obj, t}) => {
   );
 };
 
+function computeAutoFitCamera(
+  objects: CustomObj[],
+  packets: CustomPacket[],
+  durationSec: number,
+  camera?: {from?: [number, number, number]; to?: [number, number, number]},
+  autoFit?: boolean,
+): {from: [number, number, number]; to: [number, number, number]} {
+  const shouldFit = autoFit ?? !camera;
+  const defFrom: [number, number, number] = camera?.from ?? [0, 1.5, 7.5];
+  const defTo: [number, number, number] = camera?.to ?? defFrom;
+  if (!shouldFit || (objects.length === 0 && packets.length === 0)) {
+    return {from: defFrom, to: defTo};
+  }
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const expand = (x: number, y: number, z: number, rx: number, ry: number, rz: number) => {
+    minX = Math.min(minX, x - rx); maxX = Math.max(maxX, x + rx);
+    minY = Math.min(minY, y - ry); maxY = Math.max(maxY, y + ry);
+    maxZ = Math.max(maxZ, z + rz);
+  };
+  const halfExtent = (o: CustomObj): [number, number, number] => {
+    const sc = toVec3(o.scale, 1);
+    if (o.type === 'label') {
+      const sz = o.size ?? 0.36;
+      return [sz * 4 * sc[0], sz * 1 * sc[1], 0.1 * sc[2]];
+    }
+    return [0.9 * sc[0], 0.9 * sc[1], 0.9 * sc[2]];
+  };
+  const times = [0, durationSec * 0.5, durationSec];
+  for (const o of objects.slice(0, 24)) {
+    const [rx, ry, rz] = halfExtent(o);
+    const kfs = Array.isArray(o.animate) && o.animate.length ? o.animate : [{}];
+    for (const t of times) {
+      const kf = evalKeyframes3D(o, t);
+      const mv = o.move ?? [0, 0, 0];
+      expand(kf.position[0] + mv[0] * t, kf.position[1] + mv[1] * t, kf.position[2] + mv[2] * t, rx, ry, rz);
+    }
+    for (const k of kfs) {
+      if ((k as Keyframe3D).position) {
+        const p = (k as Keyframe3D).position!;
+        expand(p[0], p[1], p[2], rx, ry, rz);
+      }
+    }
+  }
+  for (const p of packets.slice(0, 12)) {
+    expand(p.from[0], p.from[1], p.from[2], 0.2, 0.2, 0.2);
+    expand(p.to[0], p.to[1], p.to[2], 0.2, 0.2, 0.2);
+  }
+  if (!Number.isFinite(minX)) return {from: defFrom, to: defTo};
+  const tanY = Math.tan((42 * Math.PI) / 360);
+  const tanX = tanY * (16 / 9);
+  const cx = camera?.from ? defFrom[0] : (minX + maxX) / 2;
+  const cy = camera?.from ? defFrom[1] : (minY + maxY) / 2;
+  const halfW = Math.max(Math.abs(maxX - cx), Math.abs(cx - minX));
+  const halfH = Math.max(Math.abs(maxY - cy), Math.abs(cy - minY));
+  const reqZ = Math.max(7.5, maxZ + Math.max(halfW / (tanX * 0.88), halfH / (tanY * 0.68)));
+  return {
+    from: camera?.from ? [defFrom[0], defFrom[1], Math.max(defFrom[2], reqZ)] : [cx, cy, reqZ],
+    to: camera?.to ? [defTo[0], defTo[1], Math.max(defTo[2], reqZ)] : [cx, cy, reqZ],
+  };
+}
+
 export const Custom3D: React.FC<Custom3DProps> = ({
   bg = '#0b1020',
   title,
   camera,
+  autoFit,
   road,
   objects = [],
   packets = [],
+  durationSec,
 }) => {
   const frame = useCurrentFrame();
   const {width, height, fps, durationInFrames} = useVideoConfig();
   const t = frame / fps;
   const progress = durationInFrames > 1 ? frame / (durationInFrames - 1) : 0;
-  const camFrom = camera?.from ?? [0, 1.5, 7.5];
-  const camTo = camera?.to ?? camFrom;
+  const fitted = useMemo(
+    () => computeAutoFitCamera(objects, packets, durationSec || durationInFrames / fps, camera, autoFit),
+    [objects, packets, durationSec, durationInFrames, fps, camera, autoFit],
+  );
+  const camFrom = fitted.from;
+  const camTo = fitted.to;
   const camPos: [number, number, number] = [
     interpolate(progress, [0, 1], [camFrom[0], camTo[0]]),
     interpolate(progress, [0, 1], [camFrom[1], camTo[1]]),

@@ -76,6 +76,7 @@ def test_contact_sheet_audio_and_qa():
     assert res["qa"]["has_clipping"] is False
     assert isinstance(res["qa"]["black_frames"], list)
     assert "motion_pct" in res["qa"] and isinstance(res["qa"]["is_static"], bool)
+    assert isinstance(res["qa"]["clipped_edges"], list) and isinstance(res["qa"]["all_visible"], bool)
 
 
 def test_motion_scene_keyframed_shapes():
@@ -114,7 +115,10 @@ def test_motion_scene_keyframed_shapes():
         duration_sec=2.0,
         out_mp4="work/shapes_test.mp4",
     )
-    st = timeline.get_job_status(res["job_id"], wait_sec=30)
+    for _ in range(3):
+        st = timeline.get_job_status(res["job_id"], wait_sec=30)
+        if st["status"] not in ("queued", "running"):
+            break
     assert st["status"] == "done", st
     info = ffmpeg.probe(paths.safe("work/shapes_test.mp4"))
     assert info["width"] == 1920 and info["height"] == 1080
@@ -152,7 +156,10 @@ def test_custom3d_keyframes():
         duration_sec=2.0,
         out_mp4="work/custom3d_kf.mp4",
     )
-    st = timeline.get_job_status(res["job_id"], wait_sec=30)
+    for _ in range(3):
+        st = timeline.get_job_status(res["job_id"], wait_sec=30)
+        if st["status"] not in ("queued", "running"):
+            break
     assert st["status"] == "done", st
     info = ffmpeg.probe(paths.safe("work/custom3d_kf.mp4"))
     assert info["width"] == 1920 and info["height"] == 1080
@@ -206,7 +213,10 @@ def test_manim_flowchart_honors_duration_sec():
         props={"steps": ["Step A", "Step B", "Step C"]},
         duration_sec=8.0, quality="low", out_mp4="work/flow_8s.mp4",
     )
-    st = timeline.get_job_status(res["job_id"], wait_sec=30)
+    for _ in range(3):
+        st = timeline.get_job_status(res["job_id"], wait_sec=30)
+        if st["status"] not in ("queued", "running"):
+            break
     assert st["status"] == "done", st
     info = ffmpeg.probe(paths.safe("work/flow_8s.mp4"))
     assert info["duration"] >= 7.5
@@ -217,7 +227,11 @@ def test_describe_template_batch_poll_and_projected_duration(monkeypatch):
     all_t = animation.describe_template()
     assert set(all_t["engines"]) == {"remotion", "manim", "3d"}
     c3d = animation.describe_template("3d", "Custom3D")
-    assert "objects" in c3d["optional"] and "example_props" in c3d
+    assert "objects" in c3d["optional"] and "autoFit" in c3d["optional"] and "example_props" in c3d
+
+    wide_props = {"objects": [{"type": "label", "text": "1. Single Sine (1f)", "position": [-5.5, 0, 0]}]}
+    assert animation._check_custom3d_framing(wide_props, 4.0) == []
+    assert any("left" in w for w in animation._check_custom3d_framing({**wide_props, "autoFit": False}, 4.0))
 
     with pytest.raises(ValueError, match="unknown keys.*pos"):
         animation.render_scene(

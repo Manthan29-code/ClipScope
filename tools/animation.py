@@ -226,10 +226,14 @@ def build_3d_scene(template: str, props: dict, duration_sec: float, out: Path) -
         for p in staged:
             p.unlink(missing_ok=True)
         raw.unlink(missing_ok=True)
-    return {"path": paths.rel(out), "duration": duration_sec}
+    res = {"path": paths.rel(out), "duration": duration_sec}
+    if template == "Custom3D":
+        if fw := _check_custom3d_framing(props, duration_sec):
+            res["framing_warnings"] = fw
+    return res
 
 
-_C3D_TOP = {"bg", "title", "camera", "road", "objects", "packets"}
+_C3D_TOP = {"bg", "title", "camera", "autoFit", "road", "objects", "packets"}
 _C3D_CAM = {"from", "to"}
 _C3D_ROAD = {"enabled", "speed", "y", "axis", "color", "dashColor"}
 _C3D_PKT = {"from", "to", "color", "speed"}
@@ -245,6 +249,89 @@ def _check_keys(d: dict, allowed: set[str], label: str, hint: str) -> None:
     bad = sorted(set(d) - allowed)
     if bad:
         raise ValueError(f"Custom3D unknown keys in {label}: {bad}. Allowed: {sorted(allowed)}. {hint}")
+
+
+def _check_custom3d_framing(props: dict, duration_sec: float) -> list[str]:
+    """Project Custom3D object bounding boxes into NDC at t=0, mid, end and flag clipped edges."""
+    import math
+    objs = props.get("objects") or []
+    if not objs:
+        return []
+    cam = props.get("camera")
+    auto_fit = props.get("autoFit")
+    should_fit = (auto_fit is True) or (auto_fit is None and cam is None)
+    def_from = list((cam or {}).get("from") or [0.0, 1.5, 7.5])
+    def_to = list((cam or {}).get("to") or def_from)
+
+    def _vec3(val, default=1.0):
+        return list(val) if isinstance(val, (list, tuple)) else [float(val if val is not None else default)] * 3
+
+    def _eval_obj(o: dict, t: float):
+        pos = list(o.get("position") or [0.0, 0.0, 0.0])
+        sc = _vec3(o.get("scale"), 1.0)
+        op = float(o.get("opacity", 1.0))
+        kfs = o.get("animate")
+        if isinstance(kfs, list) and kfs:
+            sk = sorted(kfs, key=lambda k: k["t"])
+            for k in sk:
+                if t >= k["t"]:
+                    if "position" in k: pos = list(k["position"])
+                    if "scale" in k: sc = _vec3(k["scale"], 1.0)
+                    if "opacity" in k: op = float(k["opacity"])
+        mv = o.get("move") or [0.0, 0.0, 0.0]
+        pos = [pos[0] + mv[0] * t, pos[1] + mv[1] * t, pos[2] + mv[2] * t]
+        if o.get("type") == "label":
+            sz = float(o.get("size", 0.36))
+            ext = [sz * 4 * sc[0], sz * 1 * sc[1], 0.1 * sc[2]]
+        else:
+            ext = [0.9 * sc[0], 0.9 * sc[1], 0.9 * sc[2]]
+        return pos, ext, op
+
+    tan_y = math.tan(math.radians(21.0))
+    tan_x = tan_y * (16.0 / 9.0)
+    if should_fit:
+        xs, ys, zs = [], [], []
+        for o in objs[:24]:
+            for t in (0.0, duration_sec * 0.5, duration_sec):
+                p, ext, _ = _eval_obj(o, t)
+                xs.extend([p[0] - ext[0], p[0] + ext[0]])
+                ys.extend([p[1] - ext[1], p[1] + ext[1]])
+                zs.append(p[2] + ext[2])
+        if xs:
+            cx = def_from[0] if (cam and "from" in cam) else (min(xs) + max(xs)) / 2
+            cy = def_from[1] if (cam and "from" in cam) else (min(ys) + max(ys)) / 2
+            hw = max(abs(max(xs) - cx), abs(cx - min(xs)))
+            hh = max(abs(max(ys) - cy), abs(cy - min(ys)))
+            req_z = max(7.5, max(zs) + max(hw / (tan_x * 0.88), hh / (tan_y * 0.68)))
+            def_from = [def_from[0], def_from[1], max(def_from[2], req_z)] if (cam and "from" in cam) else [cx, cy, req_z]
+            def_to = [def_to[0], def_to[1], max(def_to[2], req_z)] if (cam and "to" in cam) else [cx, cy, req_z]
+
+    warnings = []
+    for idx, o in enumerate(objs[:24]):
+        edges = set()
+        for frac, t in ((0.0, 0.0), (0.5, duration_sec * 0.5), (1.0, duration_sec)):
+            pos, ext, op = _eval_obj(o, t)
+            if op <= 0.05:
+                continue
+            cx = def_from[0] + (def_to[0] - def_from[0]) * frac
+            cy = def_from[1] + (def_to[1] - def_from[1]) * frac
+            cz = def_from[2] + (def_to[2] - def_from[2]) * frac
+            dz = cz - pos[2]
+            if dz <= 0.2:
+                edges.add("behind_camera")
+                continue
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    ndc_x = ((pos[0] + sx * ext[0]) - cx) / (dz * tan_x)
+                    ndc_y = ((pos[1] + sy * ext[1]) - cy) / (dz * tan_y)
+                    if ndc_x < -0.95: edges.add("left")
+                    if ndc_x > 0.95: edges.add("right")
+                    if ndc_y < -0.70: edges.add("bottom")
+                    if ndc_y > 0.78: edges.add("top")
+        if edges:
+            lbl = f" ('{o['text']}')" if o.get("text") else ""
+            warnings.append(f"object[{idx}]{lbl} clipped on {', '.join(sorted(edges))} edge")
+    return warnings
 
 
 def _validate_custom3d(props: dict) -> None:
@@ -333,11 +420,12 @@ def render_scene(engine: str, template: str, props: dict, out_mp4: str,
 _TEMPLATE_SCHEMAS: dict[tuple[str, str], dict] = {
     ("3d", "Custom3D"): {
         "required": [],
-        "optional": ["bg", "title", "camera", "road", "objects", "packets"],
+        "optional": ["bg", "title", "camera", "autoFit", "road", "objects", "packets"],
         "types": {
             "bg": "hex color string",
             "title": "string (top overlay)",
-            "camera": "{from: [x,y,z], to: [x,y,z]}",
+            "camera": "{from: [x,y,z], to: [x,y,z]} (safe zone at default z=7.5: x in [-4.2, 4.2], y in [-1.8, 2.2])",
+            "autoFit": "bool (default true when camera is omitted; backs camera out so all objects stay inside safe area)",
             "road": "{enabled: bool, speed: number, y: number, axis: 'x'|'z', color: str, dashColor: str}",
             "packets": "[{from: [x,y,z], to: [x,y,z], color: str, speed: number}]",
             "objects": "[{type: 'box'|'sphere'|'cylinder'|'torus'|'cone'|'plane'|'glb'|'label', position: [x,y,z], rotation: [rx,ry,rz], scale: number|[x,y,z], opacity: number, color: str, emissive: str, metalness: number, roughness: number, spin: number|[rx,ry,rz], move: [vx,vy,vz], bob: number|{axis,amp,freq}, animate: [{t, position, rotation, scale, opacity, easing}], model: str, screenshot: str, text: str, size: number}]",

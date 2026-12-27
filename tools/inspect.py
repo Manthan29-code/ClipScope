@@ -126,6 +126,7 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
     count = 0
     timeline_ocr = []
     gray_frames = []
+    edge_hits = {"left": 0, "right": 0, "top": 0, "bottom": 0}
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(16):
             t, f = start_sec + step * (i + 0.5), Path(tmp) / f"{i}.jpg"
@@ -139,6 +140,18 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
             im = Pil.open(f)
             if qa_check:
                 gray_frames.append(im.convert("L").resize((160, 90)))
+                g = gray_frames[-1]
+                px = g.tobytes()
+                w, h = g.size
+                bg_luma = sorted(px)[len(px) // 2]
+                bw, bh = max(2, int(w * 0.02)), max(2, int(h * 0.02))
+                def _hit(coords):
+                    non_bg = sum(1 for x, y in coords if abs(px[y * w + x] - bg_luma) > 28)
+                    return non_bg > max(3, int(len(coords) * 0.05))
+                if _hit([(x, y) for y in range(h) for x in range(bw)]): edge_hits["left"] += 1
+                if _hit([(x, y) for y in range(h) for x in range(w - bw, w)]): edge_hits["right"] += 1
+                if _hit([(x, y) for y in range(bh) for x in range(w)]): edge_hits["top"] += 1
+                if _hit([(x, y) for y in range(h - bh, h) for x in range(w) if x < w * 0.2 or x > w * 0.8]): edge_hits["bottom"] += 1
             im.thumbnail((400, 225))
             x, y = (i % 4) * 400, (i // 4) * 225
             sheet.paste(im, (x, y))
@@ -178,6 +191,9 @@ def contact_sheet(video_path: str, start_sec: float = 0, end_sec: float | None =
             motion_pct = 0.0
         qa["motion_pct"] = motion_pct
         qa["is_static"] = motion_pct < 0.2
+        clipped = [e for e, hits in edge_hits.items() if hits >= 2]
+        qa["clipped_edges"] = clipped
+        qa["all_visible"] = len(clipped) == 0
         result["qa"] = qa
     return result
 
