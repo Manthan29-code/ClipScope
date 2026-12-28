@@ -2,7 +2,7 @@ import os
 from fastmcp import FastMCP
 from starlette.responses import JSONResponse
 import config
-from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets, glb, skills, memory
+from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets, glb, skills, memory, ui_api
 
 for d in ("raw", "work", "out", "assets", "assets/png", "assets/svg", "assets/jpg", "assets/webp", "assets/glb", "models", "reference", "skills", "memory"):
     (config.ROOT / d).mkdir(parents=True, exist_ok=True)
@@ -46,13 +46,17 @@ for fn in TOOLS:
 async def health(_request):
     return JSONResponse({"status": "ok"})
 
+
+ui_api.register(mcp)
+
 def main() -> None:
     if len(config.SECRET) < 24:
         raise SystemExit("Set MCP_SECRET (24+ random characters)")
+    hosts = [config.NGROK_HOST, "127.0.0.1", "localhost", f"127.0.0.1:{config.PORT}"] if config.NGROK_HOST else None
     mcp.run(transport="http", host="127.0.0.1", port=config.PORT,
             path=f"/{config.SECRET}/mcp", stateless_http=True,
             uvicorn_config={"access_log": False},
-            allowed_hosts=[config.NGROK_HOST] if config.NGROK_HOST else None)
+            allowed_hosts=hosts)
 
 
 if __name__ == "__main__":
