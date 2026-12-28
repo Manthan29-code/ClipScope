@@ -4,7 +4,7 @@ from tools import animation, assets, audio_analysis, edit, glb, graphics, subtit
 
 
 def test_consolidated_tool_count():
-    assert len(server.TOOLS) == 26
+    assert len(server.TOOLS) == 27
 
 
 def test_apply_overlay_handles_srt_and_png():
@@ -308,3 +308,29 @@ def test_workspace_skills_discovery_and_sandbox():
         skills.get_skill("../outside")
     with pytest.raises(ValueError):
         skills.get_skill("math-proofs", "../../server.py")
+
+
+def test_workspace_memory_crud_and_sandbox():
+    from tools import memory
+    w = memory.manage_memory("write", "3d/custom3d.md", content="Use position, not pos.", summary="Custom3D keyframe keys", tags=["3d"])
+    assert w["path"] == "3d/custom3d.md"
+    a = memory.manage_memory("append", "3d/custom3d.md", content="Use rotation, not rot.")
+    assert "rotation" in memory.manage_memory("read", "3d/custom3d.md")["content"]
+
+    listing = memory.manage_memory("list")
+    assert "3d/custom3d.md" in listing["index"]
+    assert listing["index"]["3d/custom3d.md"]["summary"] == "Custom3D keyframe keys"
+
+    mv = memory.manage_memory("move", "3d/custom3d.md", new_path="lessons/custom3d_fix.md")
+    assert mv == {"status": "moved", "from": "3d/custom3d.md", "to": "lessons/custom3d_fix.md"}
+    assert "lessons/custom3d_fix.md" in memory.manage_memory("list")["index"]
+    assert "lessons/custom3d_fix.md" in memory.summary_line()
+
+    dl = memory.manage_memory("delete", "lessons")
+    assert dl["status"] == "deleted"
+    assert memory.manage_memory("list")["index"] == {}
+
+    with pytest.raises(ValueError):
+        memory.manage_memory("write", "../escape.txt", content="bad")
+    with pytest.raises(ValueError):
+        memory.manage_memory("read", "index.json")

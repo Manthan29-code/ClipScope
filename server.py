@@ -2,14 +2,15 @@ import os
 from fastmcp import FastMCP
 from starlette.responses import JSONResponse
 import config
-from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets, glb, skills
+from tools import inspect, edit, voice, subtitles, graphics, timeline, animation, audio_analysis, assets, glb, skills, memory
 
-for d in ("raw", "work", "out", "assets", "assets/png", "assets/svg", "assets/jpg", "assets/webp", "assets/glb", "models", "reference", "skills"):
+for d in ("raw", "work", "out", "assets", "assets/png", "assets/svg", "assets/jpg", "assets/webp", "assets/glb", "models", "reference", "skills", "memory"):
     (config.ROOT / d).mkdir(parents=True, exist_ok=True)
 INSTRUCTIONS = (
     "ClipScope local video studio. Key routing: "
     "Use get_project_state() first to inspect timeline.json, jobs, and assets_index. "
     f"{skills.summary_line()} "
+    f"{memory.summary_line()} "
     "Use describe_template(engine, template) before calling render_scene on unfamiliar templates (e.g. Custom3D, MotionScene, SystemDesign). "
     "Use contact_sheet(..., include_audio=True, qa_check=True) for all-in-one video/audio/QA inspection. "
     "Use manage_asset(action='render_png'|'save_svg'|'edit_svg'|'rename') for HTML/SVG/asset creation and edits. "
@@ -35,6 +36,7 @@ TOOLS = [
     glb.glb_tool,                                                                # GLB Inspect & Edit (1)
     assets.fetch_asset, assets.manage_asset,                                     # Assets & SVG (2)
     skills.get_skill,                                                            # Workspace Skills (1)
+    memory.manage_memory,                                                        # Persistent Memory (1)
 ]
 for fn in TOOLS:
     mcp.tool(fn)
