@@ -228,6 +228,8 @@ def test_describe_template_batch_poll_and_projected_duration(monkeypatch):
     assert set(all_t["engines"]) == {"remotion", "manim", "3d"}
     c3d = animation.describe_template("3d", "Custom3D")
     assert "objects" in c3d["optional"] and "autoFit" in c3d["optional"] and "example_props" in c3d
+    glb_doc = animation.describe_template("3d", "GlbShowcase")
+    assert "explode" in glb_doc["optional"]
 
     wide_props = {"objects": [{"type": "label", "text": "1. Single Sine (1f)", "position": [-5.5, 0, 0]}]}
     assert animation._check_custom3d_framing(wide_props, 4.0) == []

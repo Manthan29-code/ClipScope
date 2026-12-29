@@ -93,6 +93,7 @@ const ScrollingRoad: React.FC<{road?: RoadProps; t: number}> = ({road, t}) => {
 };
 
 export type AnimateMeshSpec = {axis: 'x' | 'y' | 'z'; speed: number};
+export type ExplodeSpec = {amount?: number; startSec?: number; endSec?: number};
 
 export type GlbProps = {
   model: string;
@@ -101,6 +102,7 @@ export type GlbProps = {
   rotation?: boolean;
   animateMeshes?: Record<string, AnimateMeshSpec>;
   playAnimation?: string | number | boolean;
+  explode?: boolean | ExplodeSpec;
   road?: RoadProps;
   durationSec: number;
 };
@@ -118,9 +120,46 @@ const GlbModel: React.FC<{
   t: number;
   animateMeshes?: Record<string, AnimateMeshSpec>;
   playAnimation?: string | number | boolean;
-}> = ({file, rotY, t, animateMeshes, playAnimation = true}) => {
+  explode?: boolean | ExplodeSpec;
+  durationSec: number;
+}> = ({file, rotY, t, animateMeshes, playAnimation = true, explode, durationSec}) => {
   const gltf = useGLTF(staticFile(file), DRACO_PATH);
   const cloned = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
+
+  const explodeEntries = useMemo(() => {
+    if (!explode) return [];
+    cloned.updateMatrixWorld(true);
+    const modelBox = new THREE.Box3().setFromObject(cloned);
+    const modelCenter = modelBox.getCenter(new THREE.Vector3());
+    const entries: Array<{obj: THREE.Object3D; basePos: THREE.Vector3; dir: THREE.Vector3}> = [];
+    cloned.traverse((obj: any) => {
+      if (!obj.isMesh) return;
+      const meshBox = new THREE.Box3().setFromObject(obj);
+      const meshCenter = meshBox.getCenter(new THREE.Vector3());
+      const worldDir = meshCenter.sub(modelCenter);
+      if (worldDir.lengthSq() < 1e-6) worldDir.set(0, 1, 0);
+      else worldDir.normalize();
+      if (obj.parent) {
+        const invRot = new THREE.Quaternion();
+        obj.parent.getWorldQuaternion(invRot).invert();
+        worldDir.applyQuaternion(invRot);
+      }
+      entries.push({obj, basePos: obj.position.clone(), dir: worldDir});
+    });
+    return entries;
+  }, [cloned, explode]);
+
+  if (explode && explodeEntries.length > 0) {
+    const spec = typeof explode === 'object' ? explode : {};
+    const amount = spec.amount ?? 1.2;
+    const startSec = spec.startSec ?? 0.5;
+    const endSec = spec.endSec ?? Math.max(startSec + 0.5, durationSec * 0.75);
+    const raw = Math.min(1, Math.max(0, (t - startSec) / Math.max(1e-6, endSec - startSec)));
+    const u = raw * raw * (3 - 2 * raw);
+    for (const e of explodeEntries) {
+      e.obj.position.copy(e.basePos).addScaledVector(e.dir, amount * u);
+    }
+  }
 
   const mixerInfo = useMemo(() => {
     const anims = gltf.animations || [];
@@ -162,7 +201,9 @@ export const GlbShowcase: React.FC<GlbProps> = ({
   rotation = true,
   animateMeshes,
   playAnimation = true,
+  explode,
   road,
+  durationSec,
 }) => {
   const frame = useCurrentFrame();
   const {width, height, fps, durationInFrames} = useVideoConfig();
@@ -183,6 +224,8 @@ export const GlbShowcase: React.FC<GlbProps> = ({
               t={t}
               animateMeshes={animateMeshes}
               playAnimation={playAnimation}
+              explode={explode}
+              durationSec={durationSec || durationInFrames / fps}
             />
           ) : null}
         </Suspense>
