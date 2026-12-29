@@ -12,11 +12,11 @@ def safe(rel: str, *, must_exist: bool = True) -> Path:
     return p
 
 
-def new_file(rel: str) -> Path:
-    """Output path: inside ROOT and never overwrites a non-empty existing file."""
+def new_file(rel: str, overwrite: bool = False) -> Path:
+    """Output path: inside ROOT; never overwrites a non-empty file unless overwrite=True."""
     p = safe(rel, must_exist=False)
     if p.exists():
-        if p.stat().st_size == 0:
+        if overwrite or p.stat().st_size == 0:
             p.unlink()
         else:
             raise ValueError(f"File already exists, choose another name: {rel}")

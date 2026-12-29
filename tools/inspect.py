@@ -46,8 +46,8 @@ def _ocr_image(img_path: Path, max_items: int = 25) -> list[dict]:
 def _detect_scene_changes(src: Path, threshold: float = 0.25) -> list[float]:
     r = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src),
-         "-vf", f"select='gt(scene,{threshold})',showinfo", "-f", "null", "-"],
-        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+         "-vf", f"scale=320:-2,select='gt(scene,{threshold})',showinfo", "-an", "-f", "null", "-"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120,
     )
     times = [round(float(m.group(1)), 1) for m in re.finditer(r"pts_time:([0-9.]+)", r.stderr)]
     return times[:30]
@@ -91,13 +91,14 @@ def extract_frames(video_path: str, start_sec: float, end_sec: float, fps: float
 
 
 def _run_qa_checks(src: Path, has_audio: bool) -> dict:
-    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src), "-vf", "blackdetect=d=1.5:pix_th=0.10"]
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(src),
+           "-vf", "fps=2,scale=320:-2,blackdetect=d=1.5:pix_th=0.10"]
     if has_audio:
         cmd += ["-af", "volumedetect"]
     else:
         cmd += ["-an"]
     cmd += ["-f", "null", "-"]
-    r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
     black_frames = [
         {"start": round(float(m.group(1)), 2), "end": round(float(m.group(2)), 2), "duration": round(float(m.group(3)), 2)}
         for m in re.finditer(r"black_start:([0-9.]+)\s+black_end:([0-9.]+)\s+black_duration:([0-9.]+)", r.stderr)

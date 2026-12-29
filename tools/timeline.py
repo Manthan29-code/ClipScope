@@ -45,6 +45,8 @@ def _normalize_scene_bounds(scene: dict) -> None:
                 scene["end"] = round(ffmpeg.probe(vp)["duration"], 3)
             except Exception:
                 pass
+    if isinstance(scene.get("overlay"), str):
+        scene["overlay"] = {"path": scene["overlay"]}
 
 
 def _validate_scene_dict(scene_id: str, changes: dict) -> None:
@@ -59,7 +61,7 @@ def update_scene(scene_id: str = "", changes: dict | None = None,
 
     Pass `scenes={scene_id: changes, ...}` to upsert multiple scenes atomically (optionally with `clear=True`),
     or pass `scene_id` + `changes` for a single scene.
-    Allowed scene keys: ['video', 'start', 'end', 'text', 'voice', 'rate', 'zoom', 'overlay'].
+    - `overlay` (dict or str, optional): {"path": "assets/png/hud.png", "start", "end"} for full-frame PNG, OR {"title", "subtitle", "badge", "start", "end"} for lower-third banner.
     `start` defaults to 0.0 and `end` defaults to the full video duration when omitted.
     """
     with _TL_LOCK:
@@ -158,15 +160,27 @@ def _preflight_validate(items: list[tuple[str, dict]]) -> dict:
                     errors.append(f"{sid}: zoom ({z_start}..{z_end}) exceeds trimmed scene length {trimmed_dur:.2f}s")
 
         if ov := s.get("overlay"):
-            if not str(ov.get("title", "")).strip():
-                errors.append(f"{sid}: overlay requires non-empty title")
-            ov_start = float(ov.get("start", 0.0))
-            ov_end = float(ov.get("end", trimmed_dur))
-            if not (0.0 <= ov_start < ov_end <= trimmed_dur + 0.05):
-                errors.append(f"{sid}: overlay ({ov_start}..{ov_end}) exceeds trimmed scene length {trimmed_dur:.2f}s")
+            if isinstance(ov, str):
+                ov = {"path": ov}
+            if not isinstance(ov, dict):
+                errors.append(f"{sid}: overlay must be a dict or image path string")
+            else:
+                if ov.get("path"):
+                    try:
+                        paths.safe(str(ov["path"]))
+                    except ValueError as e:
+                        errors.append(f"{sid}: overlay {e}")
+                elif not str(ov.get("title", "")).strip():
+                    errors.append(f"{sid}: overlay requires either 'path' (PNG) or non-empty 'title'")
+                ov_start = float(ov.get("start", 0.0))
+                ov_end = float(ov.get("end", trimmed_dur))
+                if not (0.0 <= ov_start < ov_end <= trimmed_dur + 0.05):
+                    errors.append(f"{sid}: overlay ({ov_start}..{ov_end}) exceeds trimmed scene length {trimmed_dur:.2f}s")
 
         words = len(text.split())
-        est_speech = (words / 2.5) / _rate_multiplier(s.get("rate"))
+        is_hindi = bool(re.search(r"[\u0900-\u097F]", text)) or str(s.get("voice", "")).startswith("hi-")
+        base_sec = max(words / 2.0, len(text) / 11.5) if is_hindi else (words / 2.5)
+        est_speech = base_sec / _rate_multiplier(s.get("rate"))
         if est_speech > trimmed_dur:
             warnings.append(
                 f"{sid}: estimated speech ({est_speech:.1f}s) exceeds clip ({trimmed_dur:.1f}s)"
@@ -240,8 +254,11 @@ def build(name, scenes, voices, work, bgm_path, burn, sync_to_tts: bool = False)
             clip_path = edit.zoom_focus(clip_path, z_start, z_end, z["x"], z["y"], z["factor"],
                                         f"{work}/z{i}.mp4")["path"]
         if ov := s.get("overlay"):
-            png = graphics.create_overlay_png(ov["title"], f"{work}/ov{i}.png",
-                                            ov.get("subtitle", ""), ov.get("badge", ""))["path"]
+            if isinstance(ov, str):
+                ov = {"path": ov}
+            png = ov["path"] if ov.get("path") else graphics.create_overlay_png(
+                ov["title"], f"{work}/ov{i}.png", ov.get("subtitle", ""), ov.get("badge", "")
+            )["path"]
             clip_path = graphics.apply_overlay(clip_path, png, f"{work}/o{i}.mp4",
                                                ov.get("start", 0), ov.get("end", clip_dur))["path"]
         clips.append(clip_path)

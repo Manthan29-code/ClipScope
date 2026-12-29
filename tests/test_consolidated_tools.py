@@ -336,3 +336,29 @@ def test_workspace_memory_crud_and_sandbox():
         memory.manage_memory("write", "../escape.txt", content="bad")
     with pytest.raises(ValueError):
         memory.manage_memory("read", "index.json")
+
+
+def test_png_overlay_hindi_estimate_and_overwrite(monkeypatch):
+    from PIL import Image
+    import config
+    from tools import graphics
+
+    hud = config.ROOT / "work" / "hud.png"
+    hud.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGBA", (1920, 1080), (0, 0, 0, 0)).save(hud)
+
+    up = timeline.update_scene(clear=True, scenes={
+        "s01": {"video": "raw.mp4", "text": "नमस्ते दुनिया यह एक परीक्षण है।", "voice": "hi-IN-MadhurNeural", "overlay": "work/hud.png"},
+    })
+    assert up["scenes"]["s01"]["overlay"] == {"path": "work/hud.png"}
+    rep = timeline.render_timeline("hindi_hud", dry_run=True)
+    assert rep["valid"] is True
+    assert rep["estimated_speech_duration_sec"] >= 2.8
+
+    # Overwrite=True allows reusing an existing path in work/
+    (config.ROOT / "work" / "reuse.mp4").write_bytes(b"old")
+    with pytest.raises(ValueError, match="already exists"):
+        graphics.render_motion_graphic("Intro", {"title": "Hi"}, 18, "work/reuse.mp4")
+    monkeypatch.setattr("core.jobs.start", lambda *a, **kw: "mock_jid")
+    ok = graphics.render_motion_graphic("Intro", {"title": "Hi"}, 18, "work/reuse.mp4", overwrite=True)
+    assert ok["job_id"] == "mock_jid"

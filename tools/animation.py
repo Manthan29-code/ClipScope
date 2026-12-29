@@ -118,7 +118,8 @@ def build_manim(template: str, data: dict, out: Path, quality: str) -> dict:
 
 
 def render_manim_animation(template: str, data: dict, out_mp4: str,
-                           quality: str = "medium", duration_sec: float | None = None) -> dict:
+                           quality: str = "medium", duration_sec: float | None = None,
+                           overwrite: bool = False) -> dict:
     """Animate an algorithm, diagram or system design. Returns a job_id.
     BubbleSort {"values":[5,2,8]} | BinaryTree {"values":[50,30,70]} |
     GraphBFS {"nodes":["A","B"],"edges":[["A","B"]]} | Flowchart {"steps":["Upload","Process"]} |
@@ -132,7 +133,7 @@ def render_manim_animation(template: str, data: dict, out_mp4: str,
         data["duration_sec"] = float(duration_sec)
     if quality not in QUALITY:
         raise ValueError("quality must be low, medium or high")
-    return {"job_id": jobs.start(build_manim, template, data, paths.new_file(out_mp4), quality)}
+    return {"job_id": jobs.start(build_manim, template, data, paths.new_file(out_mp4, overwrite=overwrite), quality)}
 
 
 SHOWCASES = {"PhoneRotate", "FloatingScreen"}
@@ -163,14 +164,15 @@ def build_3d(template: str, image: Path, duration_sec: float, out: Path) -> dict
     return {"path": paths.rel(out), "duration": duration_sec}
 
 
-def render_3d_showcase(template: str, screenshot: str, duration_sec: float, out_mp4: str) -> dict:
+def render_3d_showcase(template: str, screenshot: str, duration_sec: float, out_mp4: str,
+                       overwrite: bool = False) -> dict:
     """3D video of a screenshot: PhoneRotate or FloatingScreen. Returns a job_id."""
     image = paths.safe(screenshot)
     if template not in SHOWCASES or not 2 <= duration_sec <= 10:
         raise ValueError(f"template must be one of {sorted(SHOWCASES)}, duration 2-10s")
     if image.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
         raise ValueError("screenshot must be png or jpg")
-    return {"job_id": jobs.start(build_3d, template, image, duration_sec, paths.new_file(out_mp4))}
+    return {"job_id": jobs.start(build_3d, template, image, duration_sec, paths.new_file(out_mp4, overwrite=overwrite))}
 
 
 SCENES_3D = {"GlbShowcase", "LaptopShowcase", "ServerRack3D", "FloatingCards3D", "Custom3D"}
@@ -375,7 +377,8 @@ def _validate_custom3d(props: dict) -> None:
                     _check_keys(kf, _C3D_KF, f"objects[{idx}].animate[{ki}]", hint)
 
 
-def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
+def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: str,
+                    overwrite: bool = False) -> dict:
     """Render a 3D Remotion scene (GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or prompt-driven Custom3D). Returns a job_id."""
     if template not in SCENES_3D or not 2 <= duration_sec <= 30:
         raise ValueError(f"template must be one of {sorted(SCENES_3D)}, duration 2-30s")
@@ -392,28 +395,26 @@ def render_3d_scene(template: str, props: dict, duration_sec: float, out_mp4: st
             paths.safe(m)
         if s := o.get("screenshot"):
             paths.safe(s)
-    return {"job_id": jobs.start(build_3d_scene, template, props, duration_sec, paths.new_file(out_mp4))}
+    return {"job_id": jobs.start(build_3d_scene, template, props, duration_sec, paths.new_file(out_mp4, overwrite=overwrite))}
 
 
 def render_scene(engine: str, template: str, props: dict, out_mp4: str,
-                 duration_sec: float = 4.0, quality: str = "medium") -> dict:
-    """Unified scene renderer.
-    - engine='remotion': 2D presets (Intro, Outro, FeatureCard, BulletList, StatCounter, SplitCompare, CodeBlock, CallToAction) or MotionScene (supports `blocks` and keyframed 2D `shapes`: polygon, rect, circle, line, text with `animate: [{t, x, y, rot, scale, opacity}]` on a 1920x1080 canvas).
-    - engine='manim': BubbleSort, BinaryTree, GraphBFS, Flowchart, SystemDesign (returns job_id).
-    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or Custom3D.
-      Custom3D exact props: {bg, title, camera:{from:[x,y,z], to:[x,y,z]}, road:{enabled, speed, y, axis, color, dashColor},
-      packets:[{from:[x,y,z], to:[x,y,z], color, speed}], objects:[{type, position, rotation, scale, opacity, color, emissive,
-      spin, move, bob, animate:[{t, position, rotation, scale, opacity, easing}], model, screenshot, text, size}]} (returns job_id)."""
+                 duration_sec: float = 4.0, quality: str = "medium",
+                 overwrite: bool = False) -> dict:
+    """Unified scene renderer. Set overwrite=True to replace an existing clip in work/.
+    - engine='remotion': 2D presets (Intro, Outro, FeatureCard, BulletList, StatCounter, SplitCompare, CodeBlock, CallToAction) or MotionScene (1-30s).
+    - engine='manim': BubbleSort, BinaryTree, GraphBFS, Flowchart, SystemDesign (2-30s, returns job_id).
+    - engine='3d': PhoneRotate, FloatingScreen, GlbShowcase, LaptopShowcase, ServerRack3D, FloatingCards3D, or Custom3D (2-30s, returns job_id)."""
     if engine == "remotion":
         from tools import graphics
-        return graphics.render_motion_graphic(template, props, duration_sec, out_mp4)
+        return graphics.render_motion_graphic(template, props, duration_sec, out_mp4, overwrite=overwrite)
     if engine == "manim":
-        return render_manim_animation(template, props, out_mp4, quality=quality, duration_sec=duration_sec)
+        return render_manim_animation(template, props, out_mp4, quality=quality, duration_sec=duration_sec, overwrite=overwrite)
     if engine == "3d":
         if template in SHOWCASES:
             shot = props.get("screenshot", "")
-            return render_3d_showcase(template, shot, duration_sec, out_mp4)
-        return render_3d_scene(template, props, duration_sec, out_mp4)
+            return render_3d_showcase(template, shot, duration_sec, out_mp4, overwrite=overwrite)
+        return render_3d_scene(template, props, duration_sec, out_mp4, overwrite=overwrite)
     raise ValueError("engine must be 'remotion', 'manim', or '3d'")
 
 

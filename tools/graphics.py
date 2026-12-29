@@ -105,13 +105,15 @@ def build_motion_graphic(comp_id: str, payload: dict, duration_sec: float, out: 
     return {"path": paths.rel(out), "duration": duration_sec}
 
 
-def render_motion_graphic(template: str, props: dict, duration_sec: float, out_mp4: str) -> dict:
+def render_motion_graphic(template: str, props: dict, duration_sec: float, out_mp4: str,
+                          overwrite: bool = False) -> dict:
     """Queue a Remotion preset or general MotionScene JSON render in the background. Returns a job_id."""
-    if not 1 <= duration_sec <= 15:
-        raise ValueError("duration_sec must be between 1 and 15")
+    if not 1 <= duration_sec <= 30:
+        raise ValueError("duration_sec must be between 1 and 30")
     comp_id, payload = _motion_props(template, props, duration_sec)
     if blocks := payload.get("blocks"):
         for b in blocks:
             if b.get("type") == "image" and (src_rel := b.get("src")):
                 paths.safe(src_rel)
-    return {"job_id": jobs.start(build_motion_graphic, comp_id, payload, duration_sec, paths.new_file(out_mp4))}
+    return {"job_id": jobs.start(build_motion_graphic, comp_id, payload, duration_sec,
+                                 paths.new_file(out_mp4, overwrite=overwrite))}

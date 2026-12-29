@@ -57,7 +57,14 @@ async function main() {
       name: m.getName() || '(unnamed)',
       color: rgbaToHex(m.getBaseColorFactor()),
     }));
-    console.log(JSON.stringify({meshes, nodes, animations, materials, bounds: computeBounds(doc)}));
+    const bounds = computeBounds(doc);
+    const center = [0, 1, 2].map((i) => (bounds.min[i] + bounds.max[i]) / 2);
+    const centered = Math.max(...center.map((v) => Math.abs(v))) < 0.25;
+    console.log(JSON.stringify({
+      meshes, nodes, animations, materials, bounds,
+      explodable: meshes.length > 1,
+      centered,
+    }));
     return;
   }
 
